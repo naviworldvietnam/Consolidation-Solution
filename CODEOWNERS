@@ -1,0 +1,47 @@
+# NaviWorld Vietnam — Code Owners
+#
+# Rules:
+# - Each line maps a path glob to one or more reviewers (GitHub @username or @org/team)
+# - Last matching pattern wins, so put broader rules first and specific rules later
+# - Listed owners are auto-requested as PR reviewers
+#
+# TODO before merging this file: replace the @nwvn/* team handles with your real
+# GitHub org/team names (or individual @usernames).
+
+# ----------------------------------------------------------------------------
+# Default owner — every file
+# ----------------------------------------------------------------------------
+*                                       @Codeowners
+
+# ----------------------------------------------------------------------------
+# Repository configuration & guardrails
+# ----------------------------------------------------------------------------
+/.github/                               @nwvhungtv @DuongVuNWV
+/.github/copilot-instructions.md        @nwvhungtv @DuongVuNWV
+/.github/instructions/                  @nwvhungtv @DuongVuNWV
+/.github/workflows/                     @dzungnmt  @nwvhungtv 
+/.github/CODEOWNERS                     @nwvhungtv @DuongVuNWV
+/AL-Go-Settings.json                    @dzungnmt  @nwvhungtv
+/.AL-Go/                                @dzungnmt  @nwvhungtv
+/app.json                               @Codeowners
+/AppSourceCop.json                      @nwvhungtv @DuongVuNWV
+
+# ----------------------------------------------------------------------------
+# Domain ownership — adjust to match your folder layout
+# ----------------------------------------------------------------------------
+/src/                                   @Codeowners
+
+# ----------------------------------------------------------------------------
+# Tests
+# ----------------------------------------------------------------------------
+/test/                                  @Codeowners
+**/Test/                                @Codeowners
+**/*Test*.al                            @Codeowners
+
+# ----------------------------------------------------------------------------
+# Documentation
+# ----------------------------------------------------------------------------
+/docs/                                  @Codeowners
+/docs/adr/                              @Codeowners
+README.md                               @Codeowners
+CHANGELOG.md                            @Codeowners
