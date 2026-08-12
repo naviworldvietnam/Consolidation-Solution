@@ -11,7 +11,7 @@
 # ----------------------------------------------------------------------------
 # Default owner — every file
 # ----------------------------------------------------------------------------
-*                                       @Codeowners
+*                                       @tuongtlnwv
 
 # ----------------------------------------------------------------------------
 # Repository configuration & guardrails
@@ -23,25 +23,25 @@
 /.github/CODEOWNERS                     @nwvhungtv @DuongVuNWV
 /AL-Go-Settings.json                    @dzungnmt  @nwvhungtv
 /.AL-Go/                                @dzungnmt  @nwvhungtv
-/app.json                               @Codeowners
+/app.json                               @tuongtlnwv
 /AppSourceCop.json                      @nwvhungtv @DuongVuNWV
 
 # ----------------------------------------------------------------------------
 # Domain ownership — adjust to match your folder layout
 # ----------------------------------------------------------------------------
-/src/                                   @Codeowners
+/src/                                   @tuongtlnwv
 
 # ----------------------------------------------------------------------------
 # Tests
 # ----------------------------------------------------------------------------
-/test/                                  @Codeowners
-**/Test/                                @Codeowners
-**/*Test*.al                            @Codeowners
+/test/                                  @tuongtlnwv
+**/Test/                                @tuongtlnwv
+**/*Test*.al                            @tuongtlnwv
 
 # ----------------------------------------------------------------------------
 # Documentation
 # ----------------------------------------------------------------------------
-/docs/                                  @Codeowners
-/docs/adr/                              @Codeowners
-README.md                               @Codeowners
-CHANGELOG.md                            @Codeowners
+/docs/                                  @tuongtlnwv
+/docs/adr/                              @tuongtlnwv
+README.md                               @tuongtlnwv
+CHANGELOG.md                            @tuongtlnwv

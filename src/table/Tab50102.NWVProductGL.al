@@ -1,6 +1,6 @@
-table 50102 "NWV Product - GL"
+table 50102 "NWV Consol Invt. Posting Grp."
 {
-    Caption = 'NWV Product - GL';
+    Caption = 'NWV Consol Invt. Posting Grp.';
     DataClassification = ToBeClassified;
 
     fields
