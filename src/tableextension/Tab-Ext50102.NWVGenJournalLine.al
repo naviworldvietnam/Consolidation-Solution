@@ -40,6 +40,10 @@ tableextension 50102 "NWV Gen. Journal Line" extends "Gen. Journal Line"
             Editable = false;
         }
     }
+    trigger OnBeforeInsert()
+    begin
+
+    end;
 
     trigger OnBeforeModify()
     begin

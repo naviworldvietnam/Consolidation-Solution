@@ -965,6 +965,9 @@ xmlport 50100 "NWV Import Gen Journal Line"
 
     trigger OnPostXmlPort()
     begin
+        //NWV 2.0 - Validate debit/credit balance per document before committing
+        validateDocumentBalance();
+        //
         if bOldChangeLogActive then begin
             recChangeLogSetup."Change Log Activated" := true;
             recChangeLogSetup.Modify;
@@ -1073,6 +1076,8 @@ xmlport 50100 "NWV Import Gen Journal Line"
         gJBatchName: Code[10];
         gRecTemp_Dimension: Record Dimension temporary;
         gCu_DimMgt: Codeunit DimensionManagement;
+        gDic_DocKeys: Dictionary of [Text, Boolean];
+        tcDocNotBalanced: Label 'Chứng từ %1 (Template %2, Batch %3) không cân đối: tổng Nợ và Có chênh lệch %4. Không thể import.', Comment = '%1=Document No., %2=Journal Template Name, %3=Journal Batch Name, %4=difference amount';
 
     procedure doAfterImportRecord()
     var
@@ -1637,6 +1642,7 @@ xmlport 50100 "NWV Import Gen Journal Line"
 
             lRec_GenJLine."Line No." := lInt_LineNo;
 
+
             rrRecRef.GetTable(lRec_GenJLine);
             //
             //end;
@@ -1661,23 +1667,6 @@ xmlport 50100 "NWV Import Gen Journal Line"
         if (nTableID = Database::"Gen. Journal Line") then begin
 
             rrRecRef.SetTable(lRec_GenJLine);
-            //with lRec_GenJLine do begin
-            //
-            //WRITE LOG //
-            /*
-            ltxtOuput := '';
-            FOR lnFileFldIndex := 1 TO nFileFldCount DO BEGIN
-              ltxtValue := FORMAT(atxtFieldData[lnFileFldIndex]);
-              IF ltxtOuput = '' THEN
-                ltxtOuput := ltxtValue
-              ELSE
-                ltxtOuput := ltxtOuput +';'+ ltxtValue;
-            END;
-
-            lOutStream.WRITETEXT(FORMAT(WORKDATE, 0, '<Month>/<Day>/<Year>') + '-' + FORMAT(TIME) + ' Import: ' +
-              ltxtOuput);
-            lOutStream.WRITETEXT();
-            */
 
             OldDimSetID := lRec_GenJLine."Dimension Set ID";
             gCu_DimMgt.GetDimensionSet(TempDimSetEntry, OldDimSetID); //obtain list of existing purchase order dimensions
@@ -1715,12 +1704,49 @@ xmlport 50100 "NWV Import Gen Journal Line"
                 gCu_DimMgt.UpdateGlobalDimFromDimSetID(lRec_GenJLine."Dimension Set ID", lRec_GenJLine."Shortcut Dimension 1 Code", lRec_GenJLine."Shortcut Dimension 2 Code");
             end;
 
+            lRec_GenJLine.TestField(Amount);
+            lRec_GenJLine.TestField("Posting Date");
+            lRec_GenJLine.TestField("Document No.");
+            lRec_GenJLine.TestField("Account No.");
+
             lRec_GenJLine.Modify(true);
 
+            //NWV 2.0 - Track imported document keys for balance validation
+            gDic_DocKeys.Set(
+                StrSubstNo('%1|%2|%3',
+                    lRec_GenJLine."Journal Template Name",
+                    lRec_GenJLine."Journal Batch Name",
+                    lRec_GenJLine."Document No."),
+                true);
             //
             //end;
         end;
 
+    end;
+
+    procedure validateDocumentBalance()
+    var
+        lRec_GenJLine: Record "Gen. Journal Line";
+        lList_KeyParts: List of [Text];
+        lTxt_Key: Text;
+    begin
+        foreach lTxt_Key in gDic_DocKeys.Keys() do begin
+            lList_KeyParts := lTxt_Key.Split('|');
+
+            lRec_GenJLine.Reset();
+            lRec_GenJLine.SetRange("Journal Template Name", CopyStr(lList_KeyParts.Get(1), 1, MaxStrLen(lRec_GenJLine."Journal Template Name")));
+            lRec_GenJLine.SetRange("Journal Batch Name", CopyStr(lList_KeyParts.Get(2), 1, MaxStrLen(lRec_GenJLine."Journal Batch Name")));
+            lRec_GenJLine.SetRange("Document No.", CopyStr(lList_KeyParts.Get(3), 1, MaxStrLen(lRec_GenJLine."Document No.")));
+            lRec_GenJLine.CalcSums(Amount);
+
+            if lRec_GenJLine.Amount <> 0 then
+                Error(
+                    tcDocNotBalanced,
+                    lList_KeyParts.Get(3),
+                    lList_KeyParts.Get(1),
+                    lList_KeyParts.Get(2),
+                    lRec_GenJLine.Amount);
+        end;
     end;
 
     procedure setFilter(JTemplateName: Code[10]; JBatchName: Code[10])

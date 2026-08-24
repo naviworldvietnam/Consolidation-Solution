@@ -94,12 +94,22 @@ table 50108 "NWV IC Inv. Valuation UPI"
         {
             Caption = 'Variant Code';
         }
+        field(19; "Consol-Inventory G/L Account"; Code[20])
+        {
+            Caption = 'Consol-Inventory G/L Account';
+            TableRelation = "NWV Consol Invt. Posting Grp."."Inventory G/L Account ";
+        }
+        field(20; "% GM"; Decimal)
+        {
+            Caption = '% GM';
+            DecimalPlaces = 2;
+        }
 
     }
 
     keys
     {
-        key(PK; "Entry No.")
+        key(PK; "Entry No.", "Business Unit Code")
         {
             Clustered = true;
         }

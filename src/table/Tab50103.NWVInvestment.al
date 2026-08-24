@@ -9,21 +9,24 @@ table 50103 "NWV Investment"
         {
             Caption = 'BU';
             DataClassification = CustomerContent;
+            TableRelation = "Business Unit".Code;
         }
-        field(2; Year; Integer)
+        field(2; Year; Date)
         {
             Caption = 'Year';
             DataClassification = CustomerContent;
         }
-        field(3; Period; Integer)
+        field(3; Currency; Code[10])
         {
-            Caption = 'Period';
+            Caption = 'Currency';
             DataClassification = CustomerContent;
+            TableRelation = Currency.Code;
         }
         field(4; "Investment Value"; Decimal)
         {
             Caption = 'Investment Value';
             DataClassification = CustomerContent;
+            DecimalPlaces = 2;
             trigger OnValidate()
             begin
                 CalculateGoodWill()
@@ -33,6 +36,7 @@ table 50103 "NWV Investment"
         {
             Caption = 'Opening (NCI)';
             DataClassification = CustomerContent;
+            DecimalPlaces = 2;
             trigger OnValidate()
             begin
                 CalculateGoodWill()
@@ -42,6 +46,7 @@ table 50103 "NWV Investment"
         {
             Caption = 'Control Date Value';
             DataClassification = CustomerContent;
+            DecimalPlaces = 2;
             trigger OnValidate()
             begin
                 CalculateGoodWill()
@@ -51,6 +56,7 @@ table 50103 "NWV Investment"
         {
             Caption = 'Goodwill';
             DataClassification = CustomerContent;
+            DecimalPlaces = 2;
             Editable = false;
         }
         field(8; "Status"; Enum "NWV Investment Status")

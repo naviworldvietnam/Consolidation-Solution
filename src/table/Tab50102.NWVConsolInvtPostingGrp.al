@@ -5,11 +5,10 @@ table 50102 "NWV Consol Invt. Posting Grp."
 
     fields
     {
-        field(1; "Product Category"; Code[20])
+        field(1; "Code"; Code[20])
         {
-            Caption = 'Product Category';
+            Caption = 'Code';
             DataClassification = CustomerContent;
-            TableRelation = "Dimension Value".Code;
         }
         field(2; "Inventory G/L Account "; Code[20])
         {
@@ -30,7 +29,7 @@ table 50102 "NWV Consol Invt. Posting Grp."
     }
     keys
     {
-        key(PK; "Product Category")
+        key(PK; "Code", "Inventory G/L Account ")
         {
             Clustered = true;
         }

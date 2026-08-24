@@ -16,13 +16,13 @@ page 50101 "NWV Investment List"
                 {
                     ToolTip = 'Specifies the value of the BU field.', Comment = '%';
                 }
-                field(Period; Rec.Period)
-                {
-                    ToolTip = 'Specifies the value of the Period field.', Comment = '%';
-                }
                 field(Year; Rec.Year)
                 {
                     ToolTip = 'Specifies the value of the Year field.', Comment = '%';
+                }
+                field(Currency; Rec.Currency)
+                {
+                    ToolTip = 'Specifies the value of the Currency field.', Comment = '%';
                 }
                 field("Status "; Rec."Status")
                 {

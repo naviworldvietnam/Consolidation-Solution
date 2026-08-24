@@ -20,6 +20,7 @@ table 50100 "NWV % Onwer Ship"
         field(3; "Onwer Ship %"; Decimal)
         {
             Caption = 'Onwer Ship %';
+            DecimalPlaces = 3;
             DataClassification = CustomerContent;
             trigger OnValidate()
             begin
@@ -27,6 +28,7 @@ table 50100 "NWV % Onwer Ship"
                     Control := true
                 else
                     Control := false;
+                "Minority Interest %" := 100 - "Onwer Ship %";
             end;
         }
         field(4; Control; Boolean)
@@ -41,7 +43,9 @@ table 50100 "NWV % Onwer Ship"
         }
         field(6; "Minority Interest %"; Decimal)
         {
+            DecimalPlaces = 3;
             Caption = 'Minority Interest %';
+            Editable = false;
             DataClassification = CustomerContent;
         }
         field(7; "Lock"; Boolean)
