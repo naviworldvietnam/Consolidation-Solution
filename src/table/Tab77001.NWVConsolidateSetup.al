@@ -31,6 +31,12 @@ table 77001 "NWV Consolidate Setup"
             DataClassification = CustomerContent;
             TableRelation = Dimension.Code;
         }
+        field(27; "IC Valuation Import Nos."; Code[20])
+        {
+            Caption = 'IC Valuation Import Nos.';
+            DataClassification = CustomerContent;
+            TableRelation = "No. Series";
+        }
 
 
     }

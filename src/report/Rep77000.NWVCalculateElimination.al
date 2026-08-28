@@ -371,7 +371,7 @@ report 77000 "NWV Calculate Elimination"
                             InvenPostingSetup.ChangeCompany(BusinessUnit."Company Name");
                             InvenPostingSetup.Get(ItemLedgerEntry."Location Code", Item."Inventory Posting Group");
                             ICInventoryValuationUPI.Init();
-                            ICInventoryValuationUPI."Entry No." := 0;
+                            ICInventoryValuationUPI."Entry No." := '0';
                             ICInventoryValuationUPI.Validate("Posting Date", PostingDate);
                             ICInventoryValuationUPI.Validate("Business Unit Code", BusinessUnit."Company Name");
                             ICInventoryValuationUPI.Validate("Inventory Posting Group", Item."Inventory Posting Group");
@@ -392,7 +392,7 @@ report 77000 "NWV Calculate Elimination"
 
                             //Reverse Entry for next period calculation
                             ICInventoryValuationUPI2.Init();
-                            ICInventoryValuationUPI2."Entry No." := 0;
+                            ICInventoryValuationUPI2."Entry No." := '0';
                             ICInventoryValuationUPI2.Validate("Posting Date", calcDate('<+1D>', PostingDate));
                             ICInventoryValuationUPI2.Validate("Business Unit Code", BusinessUnit."Company Name");
                             ICInventoryValuationUPI2.Validate("Inventory Posting Group", Item."Inventory Posting Group");

@@ -35,6 +35,15 @@ page 77010 "Consolidate Setup"
                 }
             }
 
+            group(Numbering)
+            {
+                Caption = 'Numbering';
+                field("IC Valuation Import Nos."; Rec."IC Valuation Import Nos.")
+                {
+                    ToolTip = 'Specifies the No. Series used to generate Entry No. values (prefixed with EXT) when importing IC Inventory Valuation data from Excel.';
+                }
+            }
+
 
         }
     }

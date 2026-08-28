@@ -85,6 +85,10 @@ page 77011 "NWV Get IC Inventory API"
                 {
 
                 }
+                field(unitcost; gUnitCost)
+                {
+
+                }
             }
         }
     }
@@ -109,12 +113,18 @@ page 77011 "NWV Get IC Inventory API"
         gICCodeMapping: Code[20];
         gProductMapping: Code[20];
         gDimNumber: Integer;
+        gICDimFieldNo: Integer;
+        gLastItemNo: Code[20];
+        gLastItemUnitCost: Decimal;
+        gLastItemInvPostGroup: Code[20];
+        gLastItemFound: Boolean;
 
     trigger OnOpenPage()
     var
-
+        lRec_Dimension: Record Dimension;
+        lRec_GLSetup: Record "General Ledger Setup";
     begin
-
+        Rec.SetLoadFields("Entry No.", "Posting Date", "Location Code", "Item No.", "Remaining Quantity", "Entry Type", "Global Dimension 1 Code", "Global Dimension 2 Code");
 
         gICPartnerCodeParam := CopyStr(Rec.GetFilter("Global Dimension 1 Code"), 1, MaxStrLen(gICPartnerCodeParam));
         gProductCategoryParam := CopyStr(Rec.GetFilter("Global Dimension 2 Code"), 1, MaxStrLen(gProductCategoryParam));
@@ -122,6 +132,33 @@ page 77011 "NWV Get IC Inventory API"
         Rec.SetRange("Global Dimension 2 Code");
 
         Rec.SetRange("Entry Type", Rec."Entry Type"::Purchase);
+
+        // Resolve once which dimension "column" holds the IC Partner Code (invariant for the whole request).
+        if gICPartnerCodeParam <> '' then begin
+            lRec_Dimension.SetRange(Code, gICPartnerCodeParam);
+            if lRec_Dimension.FindFirst() then begin
+                lRec_GLSetup.Get();
+                case lRec_Dimension.Code of
+                    lRec_GLSetup."Global Dimension 1 Code":
+                        gICDimFieldNo := 1;
+                    lRec_GLSetup."Global Dimension 2 Code":
+                        gICDimFieldNo := 2;
+                    lRec_GLSetup."Shortcut Dimension 3 Code":
+                        gICDimFieldNo := 3;
+                    lRec_GLSetup."Shortcut Dimension 4 Code":
+                        gICDimFieldNo := 4;
+                    lRec_GLSetup."Shortcut Dimension 5 Code":
+                        gICDimFieldNo := 5;
+                    lRec_GLSetup."Shortcut Dimension 6 Code":
+                        gICDimFieldNo := 6;
+                    lRec_GLSetup."Shortcut Dimension 7 Code":
+                        gICDimFieldNo := 7;
+                    lRec_GLSetup."Shortcut Dimension 8 Code":
+                        gICDimFieldNo := 8;
+                end;
+            end;
+        end;
+
         //Fiter Dimension Code Mapping <> ''
         FindDimensionMapping(gICPartnerCodeParam, gProductCategoryParam);
     end;
@@ -129,9 +166,6 @@ page 77011 "NWV Get IC Inventory API"
     trigger OnAfterGetRecord()
     var
         lRec_Item: Record Item;
-        InvenPostingSetup: Record "Inventory Posting Setup";
-        lRec_Dimension: Record Dimension;
-        lRec_GLSetup: Record "General Ledger Setup";
     begin
         Clear(gICPartnerCode);
         Clear(gInvPostGroup);
@@ -141,60 +175,65 @@ page 77011 "NWV Get IC Inventory API"
         clear(gConsValueAmount);
         Clear(gUnitCost);
         Clear(gProductCategory);
-        Clear(gICPartnerCode);
         Rec.CalcFields("Cost Amount (Actual)");
         gEndingInvValue := Rec."Cost Amount (Actual)";
 
-        // gICPartnerCode := GetICPartnerCode();
-        if lRec_Item.Get(Rec."Item No.") then begin
-            gInvPostGroup := lRec_Item."Inventory Posting Group";
-            // InvenPostingSetup.Get(Rec."Location Code", lRec_Item."Inventory Posting Group");
-            // gInvtGLAccount := InvenPostingSetup."Inventory Account";
-            gUPIAmount := gEndingInvValue - (lRec_Item."Unit Cost" * Rec."Remaining Quantity");
-            gConsValueAmount := (lRec_Item."Unit Cost" * Rec."Remaining Quantity");
-            if REc."Remaining Quantity" <> 0 then
+        // Cache Item lookup: many entries share the same item.
+        if (Rec."Item No." <> gLastItemNo) then begin
+            gLastItemNo := Rec."Item No.";
+            lRec_Item.SetLoadFields("Inventory Posting Group", "Unit Cost");
+            gLastItemFound := lRec_Item.Get(Rec."Item No.");
+            if gLastItemFound then begin
+                gLastItemInvPostGroup := lRec_Item."Inventory Posting Group";
+                gLastItemUnitCost := lRec_Item."Unit Cost";
+            end;
+        end;
+
+        if gLastItemFound then begin
+            gInvPostGroup := gLastItemInvPostGroup;
+            gUPIAmount := gEndingInvValue - (gLastItemUnitCost * Rec."Remaining Quantity");
+            gConsValueAmount := (gLastItemUnitCost * Rec."Remaining Quantity");
+            if Rec."Remaining Quantity" <> 0 then
                 gUnitCost := gEndingInvValue / Rec."Remaining Quantity";
         end;
         gProductCategory := GetProductCategory(gProductMapping, Rec."Global Dimension 2 Code");
 
-        //IC PARTNER CODE
-        if gICPartnerCodeParam <> '' then begin
-            lRec_Dimension.SetRange(Code, gICPartnerCodeParam);
-            if lRec_Dimension.FindFirst() then begin
-                lRec_GLSetup.Get();
-                if lRec_GLSetup."Global Dimension 1 Code" = lRec_Dimension.Code then begin
-                    Rec.CalcFields("Global Dimension 1 Code");
-                    gICPartnerCode := Rec."Global Dimension 1 Code";
-                end;
-                if lRec_GLSetup."Global Dimension 2 Code" = lRec_Dimension.Code then begin
-                    Rec.CalcFields("Global Dimension 2 Code");
-                    gICPartnerCode := Rec."Global Dimension 2 Code";
-                end;
-                if lRec_GLSetup."Shortcut Dimension 3 Code" = lRec_Dimension.Code then begin
+        //IC PARTNER CODE - only touch the resolved dimension column
+        case gICDimFieldNo of
+            1:
+                gICPartnerCode := Rec."Global Dimension 1 Code";
+            2:
+                gICPartnerCode := Rec."Global Dimension 2 Code";
+            3:
+                begin
                     Rec.CalcFields("Shortcut Dimension 3 Code");
                     gICPartnerCode := Rec."Shortcut Dimension 3 Code";
                 end;
-                if lRec_GLSetup."Shortcut Dimension 4 Code" = lRec_Dimension.Code then begin
+            4:
+                begin
                     Rec.CalcFields("Shortcut Dimension 4 Code");
                     gICPartnerCode := Rec."Shortcut Dimension 4 Code";
                 end;
-                if lRec_GLSetup."Shortcut Dimension 5 Code" = lRec_Dimension.Code then begin
+            5:
+                begin
                     Rec.CalcFields("Shortcut Dimension 5 Code");
                     gICPartnerCode := Rec."Shortcut Dimension 5 Code";
                 end;
-                if lRec_GLSetup."Shortcut Dimension 6 Code" = lRec_Dimension.Code then begin
+            6:
+                begin
                     Rec.CalcFields("Shortcut Dimension 6 Code");
                     gICPartnerCode := Rec."Shortcut Dimension 6 Code";
                 end;
-                if lRec_GLSetup."Shortcut Dimension 7 Code" = lRec_Dimension.Code then begin
+            7:
+                begin
                     Rec.CalcFields("Shortcut Dimension 7 Code");
                     gICPartnerCode := Rec."Shortcut Dimension 7 Code";
                 end;
-                if lRec_GLSetup."Shortcut Dimension 8 Code" = lRec_Dimension.Code then begin
+            8:
+                begin
                     Rec.CalcFields("Shortcut Dimension 8 Code");
                     gICPartnerCode := Rec."Shortcut Dimension 8 Code";
                 end;
-            end;
         end;
         //IC PARTNER CODE +
     end;

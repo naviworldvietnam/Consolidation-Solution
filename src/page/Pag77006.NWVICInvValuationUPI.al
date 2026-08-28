@@ -119,6 +119,19 @@ page 77006 "NWV IC Inv. Valuation UPI"
                     CurrPage.Update(false);
                 end;
             }
+            action(ImportFromExcel)
+            {
+                Caption = 'Import from Excel';
+                Image = Import;
+                Promoted = true;
+                PromotedCategory = Process;
+                PromotedOnly = true;
+                trigger OnAction()
+                begin
+                    ImportValuationFromFile();
+                    CurrPage.Update(false);
+                end;
+            }
         }
     }
 
@@ -133,6 +146,8 @@ page 77006 "NWV IC Inv. Valuation UPI"
         ImportedMsg: Label '%1 IC inventory record(s) were imported from %2 Business Unit(s).', Comment = '%1 = Number of records imported, %2 = Number of Business Units';
         BCApiScopeTok: Label 'https://api.businesscentral.dynamics.com/.default', Locked = true;
         ApiPathTok: Label '/api/NWV/NWVCons/v1.0', Locked = true;
+        ProgressDialog: Dialog;
+        ProgressMsg: Label 'Business Unit #1######################\Processing line #2###### of #3######', Comment = '#1 = Business Unit Code, #2 = Current line, #3 = Total lines';
 
 
 
@@ -158,6 +173,7 @@ page 77006 "NWV IC Inv. Valuation UPI"
             exit;
         Parameters.GetParameters(ToDate, ICPartnerCode, ProductCategory);
 
+        Valuation.SetFilter("Posting Date", '<=%1', ToDate);
         Valuation.DeleteAll();
         if not BusinessUnit.FindSet() then
             Error(NoBusinessUnitErr);
@@ -167,6 +183,13 @@ page 77006 "NWV IC Inv. Valuation UPI"
         until BusinessUnit.Next() = 0;
 
         Message(ImportedMsg, ImportedCount, BusinessUnitCount);
+    end;
+
+    local procedure ImportValuationFromFile()
+    var
+        ImportXmlPort: XmlPort "NWV Import IC Inv. Valuation";
+    begin
+        ImportXmlPort.Run();
     end;
 
     local procedure ImportBusinessUnitInventory(BusinessUnit: Record "Business Unit"; pToDate: Date; pICPartnerCode: Code[20]; pProductCategory: Code[20]) ImportedCount: Integer
@@ -182,6 +205,8 @@ page 77006 "NWV IC Inv. Valuation UPI"
         LineToken: JsonToken;
         Url: Text;
         AccessToken: SecretText;
+        LineNo: Integer;
+        LineCount: Integer;
     begin
         // Get OAuth token
         AccessToken := GetAccessToken(BusinessUnit);
@@ -210,10 +235,17 @@ page 77006 "NWV IC Inv. Valuation UPI"
                     Error(InvalidResponseErr, BusinessUnit.Code);
 
                 ValueArray := ValueToken.AsArray();
+                LineCount := ValueArray.Count();
+                ProgressDialog.Open(ProgressMsg);
+                ProgressDialog.Update(1, BusinessUnit.Code);
+                ProgressDialog.Update(3, LineCount);
                 foreach LineToken in ValueArray do begin
+                    LineNo += 1;
+                    ProgressDialog.Update(2, LineNo);
                     InsertValuationLine(LineToken.AsObject(), BusinessUnit.Code, pToDate);
                     ImportedCount += 1;
                 end;
+                ProgressDialog.Close();
             end else begin
                 // Here's where the error is reported
                 ResponseMsg.Content.ReadAs(ResponseText);
@@ -301,19 +333,26 @@ page 77006 "NWV IC Inv. Valuation UPI"
         lICRevenue_Amt: Decimal;
         lICCOGS_Amt: Decimal;
     begin
+
         Valuation.Init();
-        Valuation."Entry No." := GetJsonDecimal(LineObject, 'entryno');
+
+        Valuation."IC Partner Code" := CopyStr(GetJsonText(LineObject, 'icpartnercode'), 1, MaxStrLen(Valuation."IC Partner Code"));
+        Valuation."Product Category" := CopyStr(GetJsonText(LineObject, 'productcategory'), 1, MaxStrLen(Valuation."Product Category"));
+        if (Valuation."IC Partner Code" = '') or (Valuation."Product Category" = '') then
+            exit;
+
+        Valuation."Entry No." := CopyStr(GetJsonText(LineObject, 'entryno'), 1, MaxStrLen(Valuation."Entry No."));
         Valuation."Business Unit Code" := CopyStr(pBU, 1, MaxStrLen(Valuation."Business Unit Code"));
         Valuation."Posting Date" := GetJsonDate(LineObject, 'postingdate');
         Valuation."Inventory G/L Account" := CopyStr(GetJsonText(LineObject, 'invtglaccount'), 1, MaxStrLen(Valuation."Inventory G/L Account"));
         Valuation."Inventory Posting Group" := CopyStr(GetJsonText(LineObject, 'inventorypostgroup'), 1, MaxStrLen(Valuation."Inventory Posting Group"));
         Valuation."Location Code" := CopyStr(GetJsonText(LineObject, 'locationcode'), 1, MaxStrLen(Valuation."Location Code"));
-        Valuation."IC Partner Code" := CopyStr(GetJsonText(LineObject, 'icpartnercode'), 1, MaxStrLen(Valuation."IC Partner Code"));
-        Valuation."Product Category" := CopyStr(GetJsonText(LineObject, 'productcategory'), 1, MaxStrLen(Valuation."Product Category"));
+
         Valuation."Item No." := CopyStr(GetJsonText(LineObject, 'itemno'), 1, MaxStrLen(Valuation."Item No."));
         Valuation."Ending Quantity" := GetJsonDecimal(LineObject, 'endingqty');
         Valuation."Ending Inventory Value" := GetJsonDecimal(LineObject, 'endingvalue');
-        Valuation."UPI Amount" := GetJsonDecimal(LineObject, 'upiamount');
+        Valuation."Unit Cost" := GetJsonDecimal(LineObject, 'unitcost');
+
         Valuation."Consolidated Inventory Value" := GetJsonDecimal(LineObject, 'consvalueamount');
         Valuation."Entry Type" := CopyStr(GetJsonText(LineObject, 'entrytype'), 1, MaxStrLen(Valuation."Entry Type"));
         //IC Revenue
@@ -321,8 +360,9 @@ page 77006 "NWV IC Inv. Valuation UPI"
         lRec_ConsSetup.TestField("IC Revenue");
         lRec_ConsSetup.TestField("IC COGS");
         Clear(lRec_GLEntries);
+        lRec_GLEntries.SetLoadFields(Amount);
         lRec_GLEntries.SetFilter("Posting Date", '<=%1', pToDate);
-        lRec_GLEntries.SetFilter("G/L Account No.", '%1', lRec_ConsSetup."IC Revenue");
+        lRec_GLEntries.SetFilter("G/L Account No.", lRec_ConsSetup."IC Revenue");
         lRec_GLEntries.SetRange("Global Dimension 1 Code", Valuation."IC Partner Code");
         lRec_GLEntries.SetRange("Global Dimension 2 Code", Valuation."Product Category");
         lRec_GLEntries.CalcSums(Amount);
@@ -331,14 +371,20 @@ page 77006 "NWV IC Inv. Valuation UPI"
 
         //IC COGS
         Clear(lRec_GLEntries);
+        lRec_GLEntries.SetLoadFields(Amount);
         lRec_GLEntries.SetFilter("Posting Date", '<=%1', pToDate);
-        lRec_GLEntries.SetFilter("G/L Account No.", '%1', lRec_ConsSetup."IC COGS");
+        lRec_GLEntries.SetFilter("G/L Account No.", lRec_ConsSetup."IC COGS");
         lRec_GLEntries.SetRange("Global Dimension 1 Code", Valuation."IC Partner Code");
         lRec_GLEntries.SetRange("Global Dimension 2 Code", Valuation."Product Category");
         lRec_GLEntries.CalcSums(Amount);
         lICCOGS_Amt := lRec_GLEntries.Amount;
         //IC COGS +
-        Valuation."% GM" := (lICRevenue_Amt - lICCOGS_Amt) / lICRevenue_Amt;
+
+
+        if lICRevenue_Amt <> 0 then
+            Valuation."% GM" := (lICRevenue_Amt - lICCOGS_Amt) / lICRevenue_Amt;
+
+        Valuation."UPI Amount" := Valuation."% GM" * Valuation."Ending Inventory Value";
         if Valuation."Product Category" <> '' then begin
             if lRec_ConsInvGroup.Get(Valuation."Product Category") then
                 Valuation."Consol-Inventory G/L Account" := lRec_ConsInvGroup."Inventory G/L Account";

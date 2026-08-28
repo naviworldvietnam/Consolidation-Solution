@@ -7,10 +7,9 @@ table 77008 "NWV IC Inv. Valuation UPI"
 
     fields
     {
-        field(1; "Entry No."; Integer)
+        field(1; "Entry No."; Code[20])
         {
             Caption = 'Entry No.';
-            AutoIncrement = true;
         }
         field(2; "Posting Date"; Date)
         {
