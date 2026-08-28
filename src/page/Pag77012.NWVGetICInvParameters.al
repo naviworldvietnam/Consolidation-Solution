@@ -1,0 +1,40 @@
+page 77012 "NWV Get IC Inv. Parameters"
+{
+    ApplicationArea = All;
+    Caption = 'Get IC Inventory Parameters';
+    PageType = StandardDialog;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            group(Filters)
+            {
+                Caption = 'Filters';
+                field(ToDate; ToDate)
+                {
+                    Caption = 'To Date';
+                    ToolTip = 'Specifies the earliest posting date to include when retrieving IC inventory.';
+                }
+            }
+        }
+    }
+
+    var
+        ToDate: Date;
+        ICPartnerCode: Code[20];
+        ProductCategory: Code[20];
+
+    procedure GetParameters(var pToDate: Date; var pICPartnerCode: Code[20]; var pProductCategory: Code[20])
+    var
+        lRec_ConsSetup: Record "NWV Consolidate Setup";
+    begin
+        pToDate := ToDate;
+        if lRec_ConsSetup.Get() then begin
+            pICPartnerCode := lRec_ConsSetup."NWV IC Partner Code";
+            pProductCategory := lRec_ConsSetup."Product Category";
+        end;
+
+    end;
+}
