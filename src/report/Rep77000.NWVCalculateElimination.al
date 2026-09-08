@@ -141,7 +141,7 @@ report 77000 "NWV Calculate Elimination"
                         then begin
                             AmountToEliminate := ApplyPostingSign(EliminationRuleLine, DataTemp.Decimal_1);
                             if AmountToEliminate <> 0 then begin
-                                EntryNo := InsertEliminationEntry(CurrentRule, EliminationRuleLine, AmountToEliminate, 0, CopyStr(DataTemp.Code_3, 1, 20), DataTemp.Date_1, CopyStr(DataTemp.Code_2, 1, 20));
+                                EntryNo := InsertEliminationEntry(CurrentRule, EliminationRuleLine, AmountToEliminate, 0, CopyStr(DataTemp.Code_3, 1, 20), DataTemp.Date_1, CopyStr(DataTemp.Code_2, 1, 20), false);
                                 EliminationEntry.Get(EntryNo);
                                 InsertGenJournalLine(CurrentRule, EliminationRuleLine, EliminationEntry);
                             end;
@@ -163,6 +163,7 @@ report 77000 "NWV Calculate Elimination"
         ListOfEliEntryNo: List of [Integer];
         EntryNo: Integer;
         AdditionalEntryNo: Integer;
+        SourceDimSetID: Integer;
     begin
         // PeriodStartDate := GetPeriodStartDate(PostingDate, CurrentRule."Calculation Period");
         PeriodStartDate := ValidateDate(PostingDate, CurrentRule."Calculation Period");
@@ -177,10 +178,11 @@ report 77000 "NWV Calculate Elimination"
                 SourceDim.SetRange("EL Line No.", EliminationRuleLine."EL Line No.");
                 SourceDim.SetRange("Dimension Code", ConsoSetup."NWV IC Partner Code");
                 IF SourceDim.FindFirst() then begin
-                    AmountToEliminate := CalculateAmountBySourceDimensions(EliminationRuleLine, PeriodStartDate, PostingDate);
+                    SourceDimSetID := GetSourceDimSetID(EliminationRuleLine);
+                    AmountToEliminate := CalculateAmountBySourceDimensions(EliminationRuleLine, PeriodStartDate, PostingDate, SourceDimSetID);
                     AmountToEliminate := ApplyPostingSign(EliminationRuleLine, AmountToEliminate);
                     if AmountToEliminate <> 0 then begin
-                        ListOfEliEntryNo.Add(InsertEliminationEntry(CurrentRule, EliminationRuleLine, AmountToEliminate, 0, GetSingleBusinessUnitCode(), PostingDate, SourceDim."Dimension Value Code"));
+                        ListOfEliEntryNo.Add(InsertEliminationEntry(CurrentRule, EliminationRuleLine, AmountToEliminate, 0, GetSingleBusinessUnitCode(), PostingDate, SourceDim."Dimension Value Code", false));
                     end;
                 end
 
@@ -200,7 +202,9 @@ report 77000 "NWV Calculate Elimination"
                     SourceDim.SetRange("EL Line No.", EliminationEntry."Elimination Line No.");
                     SourceDim.SetRange("Dimension Code", ConsoSetup."NWV IC Partner Code");
                     IF SourceDim.FindFirst() then Begin
-                        AdditionalEntryNo := InsertEliminationEntry(CurrentRule, EliminationRuleLine, EliminationEntry."EL Calculated Amount" + EliminationEntry2."EL Calculated Amount", 0, GetSingleBusinessUnitCode(), PostingDate, SourceDim."Dimension Value Code");
+                        AdditionalEntryNo := InsertEliminationEntry(CurrentRule, EliminationRuleLine,
+                                    EliminationEntry."EL Calculated Amount" + EliminationEntry2."EL Calculated Amount",
+                                    0, GetSingleBusinessUnitCode(), PostingDate, SourceDim."Dimension Value Code", true);
                         EliminationEntry.Validate("EL Calculated Amount", EliminationEntry2."EL Calculated Amount" * -1);
                         EliminationEntry.Modify(true);
                     End
@@ -219,7 +223,7 @@ report 77000 "NWV Calculate Elimination"
                         SourceDim.SetRange("EL Line No.", EliminationEntry."Elimination Line No.");
                         SourceDim.SetRange("Dimension Code", ConsoSetup."NWV IC Partner Code");
                         IF SourceDim.FindFirst() then Begin
-                            AdditionalEntryNo := InsertEliminationEntry(CurrentRule, EliminationRuleLine, EliminationEntry."EL Calculated Amount" + EliminationEntry2."EL Calculated Amount", 0, GetSingleBusinessUnitCode(), PostingDate, SourceDim."Dimension Value Code");
+                            AdditionalEntryNo := InsertEliminationEntry(CurrentRule, EliminationRuleLine, EliminationEntry."EL Calculated Amount" + EliminationEntry2."EL Calculated Amount", 0, GetSingleBusinessUnitCode(), PostingDate, SourceDim."Dimension Value Code", false);
                             EliminationEntry.Validate("EL Calculated Amount", EliminationEntry2."EL Calculated Amount" * -1);
                             EliminationEntry.Modify(true);
                         end;
@@ -434,7 +438,7 @@ report 77000 "NWV Calculate Elimination"
 
 
 
-    local procedure CalculateAmountBySourceDimensions(EliminationRuleLine: Record "NWV Elimination Rule Line"; FromDate: Date; ToDate: Date): Decimal
+    local procedure CalculateAmountBySourceDimensions(EliminationRuleLine: Record "NWV Elimination Rule Line"; FromDate: Date; ToDate: Date; SourceDimSetID: Integer): Decimal
     var
         GLEntry: Record "G/L Entry";
         TotalAmount: Decimal;
@@ -445,16 +449,37 @@ report 77000 "NWV Calculate Elimination"
         GLEntry.Reset();
         GLEntry.SetRange("G/L Account No.", EliminationRuleLine."Source Account");
         GLEntry.SetRange("Posting Date", FromDate, ToDate);
+        if SourceDimSetID <> 0 then
+            GLEntry.SetRange("Dimension Set ID", SourceDimSetID);
         if BusinessUnitFilter <> '' then
             GLEntry.SetFilter("Business Unit Code", BusinessUnitFilter);
 
-        if GLEntry.FindSet() then
-            repeat
-                if MatchSourceDimensions(EliminationRuleLine."EL Code", EliminationRuleLine."EL Line No.", GLEntry."Dimension Set ID") then
-                    TotalAmount += GLEntry.Amount;
-            until GLEntry.Next() = 0;
+        GLEntry.CalcSums(Amount);
+        TotalAmount := GLEntry.Amount;
 
         exit(TotalAmount);
+    end;
+
+    local procedure GetSourceDimSetID(EliminationRuleLine: Record "NWV Elimination Rule Line"): Integer
+    var
+        SourceDim: Record "NWV Elim Source Dim";
+        DimSetEntryTemp: Record "Dimension Set Entry" temporary;
+        DimMgt: Codeunit DimensionManagement;
+    begin
+        SourceDim.SetRange("EL Code", EliminationRuleLine."EL Code");
+        SourceDim.SetRange("EL Line No.", EliminationRuleLine."EL Line No.");
+        if not SourceDim.FindSet() then
+            exit(0);
+
+        repeat
+            DimSetEntryTemp.Init();
+            DimSetEntryTemp."Dimension Set ID" := 0;
+            DimSetEntryTemp.Validate("Dimension Code", SourceDim."Dimension Code");
+            DimSetEntryTemp.Validate("Dimension Value Code", SourceDim."Dimension Value Code");
+            DimSetEntryTemp.Insert();
+        until SourceDim.Next() = 0;
+
+        exit(DimMgt.GetDimensionSetID(DimSetEntryTemp));
     end;
 
     local procedure MatchSourceDimensions(ElCode: Code[20]; ElLineNo: Integer; DimensionSetID: Integer): Boolean
@@ -550,7 +575,7 @@ report 77000 "NWV Calculate Elimination"
 
     end;
 
-    local procedure InsertEliminationEntry(EliminationRule: Record "NWV Elimination Rule"; EliminationRuleLine: Record "NWV Elimination Rule Line"; CalculatedAmount: Decimal; DimensionSetID: Integer; BusinessUnitCode: Code[20]; EntryPostingDate: Date; ICPartnerCode: Code[20]): Integer
+    local procedure InsertEliminationEntry(EliminationRule: Record "NWV Elimination Rule"; EliminationRuleLine: Record "NWV Elimination Rule Line"; CalculatedAmount: Decimal; DimensionSetID: Integer; BusinessUnitCode: Code[20]; EntryPostingDate: Date; ICPartnerCode: Code[20]; pIsDiffAmt: Boolean): Integer
     VAR
         DimSetEntryTemp: Record "Dimension Set Entry" temporary;
         ElimDestDim: Record "NWV Elim Dest Dim";
@@ -579,6 +604,7 @@ report 77000 "NWV Calculate Elimination"
         EliminationEntry.Validate("EL Calculated Amount", CalculatedAmount);
         EliminationEntry.Validate("Matching Pair Line No.", EliminationRuleLine."Matching Pair Line No.");
         EliminationEntry.Validate("EL Calculated Amount (LCY)", CalculatedAmount);
+        EliminationEntry.Validate("Is Diff. Amount", pIsDiffAmt);
         IF EliminationRuleLine."Dimension Specification" = EliminationRuleLine."Dimension Specification"::Source then Begin
             SourceDim.SetRange("EL Code", EliminationRuleLine."EL Code");
             SourceDim.SetRange("EL Line No.", EliminationRuleLine."EL Line No.");
@@ -633,6 +659,7 @@ report 77000 "NWV Calculate Elimination"
         LastLineNo: Integer;
         JournalTemplateRequiredErr: Label 'Journal Template Name is required on Elimination Rule %1.';
         JournalBatchRequiredErr: Label 'Journal Batch Name is required on Elimination Rule %1.';
+        lRec_ConsSetup: Record "NWV Consolidate Setup";
     begin
         if EliminationRule."Journal Template Name" = '' then
             Error(JournalTemplateRequiredErr, EliminationRule.Code);
@@ -671,6 +698,15 @@ report 77000 "NWV Calculate Elimination"
         GenJournalLine."NWV EL Calc. Amount" := EliminationEntry."EL Calculated Amount";
         GenJournalLine."NWV EL Calc. Amount LCY" := EliminationEntry."EL Calculated Amount (LCY)";
         GenJournalLine."NWV EL Source Code" := EliminationRule."Source Code";
+
+        if EliminationEntry."Is Diff. Amount" then begin
+            lRec_ConsSetup.Get();
+            if lRec_ConsSetup."NWV Elimination Diff." = lRec_ConsSetup."NWV Elimination Diff."::"Post to Account" then begin
+                lRec_ConsSetup.TestField("NWV Diff. GL Account");
+                GenJournalLine.Validate("Bal. Account No.", lRec_ConsSetup."NWV Diff. GL Account");
+            end;
+        end;
+
         GenJournalLine.Insert(true);
 
         EliminationEntry."Inserted to Journal" := true;

@@ -25,6 +25,18 @@ table 77001 "NWV Consolidate Setup"
             Caption = 'IC COGS';
             DataClassification = CustomerContent;
         }
+        field(5; "NWV Elimination Diff."; Enum "NWV Elimination Diff.")
+        {
+            Caption = 'Elimination Difference';
+            DataClassification = CustomerContent;
+        }
+        field(6; "NWV Diff. GL Account"; Code[20])
+
+        {
+            Caption = 'Difference GL Account';
+            DataClassification = CustomerContent;
+            TableRelation = "G/L Account"."No.";
+        }
         field(26; "NWV IC Partner Code"; Code[20])
         {
             Caption = 'IC Partner Code';

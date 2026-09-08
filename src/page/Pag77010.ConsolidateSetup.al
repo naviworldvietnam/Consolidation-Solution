@@ -43,8 +43,18 @@ page 77010 "Consolidate Setup"
                     ToolTip = 'Specifies the No. Series used to generate Entry No. values (prefixed with EXT) when importing IC Inventory Valuation data from Excel.';
                 }
             }
+            group(EliminationDiff)
+            {
+                Caption = 'Elimination Difference';
+                field("NWV Elimination Diff."; Rec."NWV Elimination Diff.")
+                {
 
+                }
+                field("NWV Diff. GL Account"; Rec."NWV Diff. GL Account")
+                {
 
+                }
+            }
         }
     }
 

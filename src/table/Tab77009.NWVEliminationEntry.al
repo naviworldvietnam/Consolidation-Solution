@@ -116,6 +116,10 @@ table 77009 "NWV Elimination Entry"
         {
             Caption = 'Matching Pair Line No.';
         }
+        field(24; "Is Diff. Amount"; Boolean)
+        {
+            Caption = 'Is Diff. Amount';
+        }
     }
 
     keys

@@ -67,11 +67,14 @@ codeunit 77000 "NWV OP Mngt."
         lErrorSheetNameBlank: Label 'Sheetname must be not blank.';
         lErrorColumnZero: Label 'Total column must be not Zero.';
         lFileInStr: InStream;
+        lInvalidFileFormat: Label 'Only Excel files in .xlsx format are allowed.';
     begin
-        lFileFilter := 'All Files (*.*)|*.xls*';
+        lFileFilter := 'Excel Files (*.xlsx)|*.xlsx';
         Clear(lFileInStr);
         if not UploadIntoStream('Upload file', 'C:\', lFileFilter, lFileName, lFileInStr) then
             exit;
+        if not LowerCase(lFileName).EndsWith('.xlsx') then
+            Error(lInvalidFileFormat);
         lSheetName := pRec_ExcelBuff.SelectSheetsNameStream(lFileInStr);
         if lSheetName = '' then
             Error(lErrorSheetNameBlank);

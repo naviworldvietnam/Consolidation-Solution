@@ -166,6 +166,7 @@ page 77011 "NWV Get IC Inventory API"
     trigger OnAfterGetRecord()
     var
         lRec_Item: Record Item;
+        lRec_ValueEntries: Record "Value Entry";
     begin
         Clear(gICPartnerCode);
         Clear(gInvPostGroup);
@@ -176,7 +177,7 @@ page 77011 "NWV Get IC Inventory API"
         Clear(gUnitCost);
         Clear(gProductCategory);
         Rec.CalcFields("Cost Amount (Actual)");
-        gEndingInvValue := Rec."Cost Amount (Actual)";
+        // gEndingInvValue := Rec."Cost Amount (Actual)";
 
         // Cache Item lookup: many entries share the same item.
         if (Rec."Item No." <> gLastItemNo) then begin
@@ -193,8 +194,15 @@ page 77011 "NWV Get IC Inventory API"
             gInvPostGroup := gLastItemInvPostGroup;
             gUPIAmount := gEndingInvValue - (gLastItemUnitCost * Rec."Remaining Quantity");
             gConsValueAmount := (gLastItemUnitCost * Rec."Remaining Quantity");
-            if Rec."Remaining Quantity" <> 0 then
-                gUnitCost := gEndingInvValue / Rec."Remaining Quantity";
+            // if Rec."Remaining Quantity" <> 0 then
+            //     gUnitCost := gEndingInvValue / Rec."Remaining Quantity";
+            lRec_ValueEntries.SetRange("Item Ledger Entry No.", Rec."Entry No.");
+            if lRec_ValueEntries.FindSet() then begin
+                lRec_ValueEntries.CalcSums("Cost Amount (Actual)");
+                if rec.Quantity <> 0 then
+                    gEndingInvValue := (lRec_ValueEntries."Cost Amount (Actual)" * Rec."Remaining Quantity") / Rec.Quantity;
+                gUnitCost := lRec_ValueEntries."Cost per Unit";
+            end;
         end;
         gProductCategory := GetProductCategory(gProductMapping, Rec."Global Dimension 2 Code");
 

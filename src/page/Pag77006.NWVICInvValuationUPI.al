@@ -6,6 +6,7 @@ page 77006 "NWV IC Inv. Valuation UPI"
     SourceTable = "NWV IC Inv. Valuation UPI";
     UsageCategory = Lists;
 
+
     layout
     {
         area(Content)
@@ -187,9 +188,22 @@ page 77006 "NWV IC Inv. Valuation UPI"
 
     local procedure ImportValuationFromFile()
     var
+        OPMngt: Codeunit "NWV OP Mngt.";
+        TempBlob: Codeunit "Temp Blob";
         ImportXmlPort: XmlPort "NWV Import IC Inv. Valuation";
+        OutStr: OutStream;
+        InStr: InStream;
     begin
-        ImportXmlPort.Run();
+        // An .xlsx file is a ZIP archive and cannot be fed directly to a VariableText
+        // XmlPort. Read it through the Excel Buffer and convert it to TAB-separated
+        // Unicode text first, then run the XmlPort against that text stream.
+        TempBlob.CreateOutStream(OutStr, TextEncoding::UTF8);
+        if not OPMngt.ConvertExcel2OutStreamUnicode(OutStr) then
+            exit;
+
+        TempBlob.CreateInStream(InStr, TextEncoding::UTF8);
+        ImportXmlPort.SetSource(InStr);
+        ImportXmlPort.Import();
     end;
 
     local procedure ImportBusinessUnitInventory(BusinessUnit: Record "Business Unit"; pToDate: Date; pICPartnerCode: Code[20]; pProductCategory: Code[20]) ImportedCount: Integer
@@ -363,10 +377,11 @@ page 77006 "NWV IC Inv. Valuation UPI"
         lRec_GLEntries.SetLoadFields(Amount);
         lRec_GLEntries.SetFilter("Posting Date", '<=%1', pToDate);
         lRec_GLEntries.SetFilter("G/L Account No.", lRec_ConsSetup."IC Revenue");
-        lRec_GLEntries.SetRange("Global Dimension 1 Code", Valuation."IC Partner Code");
+        lRec_GLEntries.SetRange("Global Dimension 1 Code", Valuation."Business Unit Code");
+        lRec_GLEntries.SetRange("Business Unit Code", Valuation."IC Partner Code");
         lRec_GLEntries.SetRange("Global Dimension 2 Code", Valuation."Product Category");
         lRec_GLEntries.CalcSums(Amount);
-        lICRevenue_Amt := lRec_GLEntries.Amount;
+        lICRevenue_Amt := Abs(lRec_GLEntries.Amount);
         //IC Revenue +
 
         //IC COGS
@@ -374,7 +389,8 @@ page 77006 "NWV IC Inv. Valuation UPI"
         lRec_GLEntries.SetLoadFields(Amount);
         lRec_GLEntries.SetFilter("Posting Date", '<=%1', pToDate);
         lRec_GLEntries.SetFilter("G/L Account No.", lRec_ConsSetup."IC COGS");
-        lRec_GLEntries.SetRange("Global Dimension 1 Code", Valuation."IC Partner Code");
+        lRec_GLEntries.SetRange("Global Dimension 1 Code", Valuation."Business Unit Code");
+        lRec_GLEntries.SetRange("Business Unit Code", Valuation."IC Partner Code");
         lRec_GLEntries.SetRange("Global Dimension 2 Code", Valuation."Product Category");
         lRec_GLEntries.CalcSums(Amount);
         lICCOGS_Amt := lRec_GLEntries.Amount;
@@ -382,9 +398,9 @@ page 77006 "NWV IC Inv. Valuation UPI"
 
 
         if lICRevenue_Amt <> 0 then
-            Valuation."% GM" := (lICRevenue_Amt - lICCOGS_Amt) / lICRevenue_Amt;
+            Valuation."% GM" := Round(((lICRevenue_Amt - lICCOGS_Amt) / lICRevenue_Amt) * 100);
 
-        Valuation."UPI Amount" := Valuation."% GM" * Valuation."Ending Inventory Value";
+        Valuation."UPI Amount" := Valuation."Ending Inventory Value" * (Valuation."% GM" / 100);
         if Valuation."Product Category" <> '' then begin
             if lRec_ConsInvGroup.Get(Valuation."Product Category") then
                 Valuation."Consol-Inventory G/L Account" := lRec_ConsInvGroup."Inventory G/L Account";
