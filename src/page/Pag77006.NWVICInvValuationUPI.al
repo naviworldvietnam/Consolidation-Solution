@@ -95,6 +95,14 @@ page 77006 "NWV IC Inv. Valuation UPI"
                 {
                     ApplicationArea = All;
                 }
+                field(Entity; Rec.Entity)
+                {
+                    ApplicationArea = All;
+                }
+                field(Adjustment; Rec.Adjustment)
+                {
+                    ApplicationArea = All;
+                }
                 field("Entry Type"; Rec."Entry Type")
                 {
                     ApplicationArea = All;
@@ -163,6 +171,7 @@ page 77006 "NWV IC Inv. Valuation UPI"
         ToDate: Date;
         ICPartnerCode: Code[20];
         ProductCategory: Code[20];
+        EntityCode: Code[20];
     begin
         BusinessUnitList.LookupMode(true);
         if BusinessUnitList.RunModal() <> Action::LookupOK then
@@ -172,14 +181,14 @@ page 77006 "NWV IC Inv. Valuation UPI"
 
         if Parameters.RunModal() <> Action::OK then
             exit;
-        Parameters.GetParameters(ToDate, ICPartnerCode, ProductCategory);
+        Parameters.GetParameters(ToDate, ICPartnerCode, ProductCategory, EntityCode);
 
         Valuation.SetFilter("Posting Date", '<=%1', ToDate);
         Valuation.DeleteAll();
         if not BusinessUnit.FindSet() then
             Error(NoBusinessUnitErr);
         repeat
-            ImportedCount += ImportBusinessUnitInventory(BusinessUnit, ToDate, ICPartnerCode, ProductCategory);
+            ImportedCount += ImportBusinessUnitInventory(BusinessUnit, ToDate, ICPartnerCode, ProductCategory, EntityCode);
             BusinessUnitCount += 1;
         until BusinessUnit.Next() = 0;
 
@@ -206,7 +215,7 @@ page 77006 "NWV IC Inv. Valuation UPI"
         ImportXmlPort.Import();
     end;
 
-    local procedure ImportBusinessUnitInventory(BusinessUnit: Record "Business Unit"; pToDate: Date; pICPartnerCode: Code[20]; pProductCategory: Code[20]) ImportedCount: Integer
+    local procedure ImportBusinessUnitInventory(BusinessUnit: Record "Business Unit"; pToDate: Date; pICPartnerCode: Code[20]; pProductCategory: Code[20]; pEntityCode: Code[20]) ImportedCount: Integer
     var
         HttpClient: HttpClient;
         RequestMsg: HttpRequestMessage;
@@ -228,7 +237,7 @@ page 77006 "NWV IC Inv. Valuation UPI"
         if AccessToken.IsEmpty() then
             Error('Failed to obtain access token.');
 
-        Url := BusinessUnit."NWV API Get IC Inventory" + BuildFilter(pToDate, pICPartnerCode, pProductCategory);
+        Url := BusinessUnit."NWV API Get IC Inventory" + BuildFilter(pToDate, pICPartnerCode, pProductCategory, pEntityCode);
         // Initialize the HTTP request
         RequestMsg.SetRequestUri(Url);
         RequestMsg.Method := 'GET';
@@ -269,7 +278,7 @@ page 77006 "NWV IC Inv. Valuation UPI"
             Error('Failed to send HTTP request');
     end;
 
-    local procedure BuildFilter(ToDate: Date; ICPartnerCode: Code[20]; ProductCategory: Code[20]): Text
+    local procedure BuildFilter(ToDate: Date; ICPartnerCode: Code[20]; ProductCategory: Code[20]; EntityCode: Code[20]): Text
     var
         FilterExpr: Text;
         DateFmt: Label '<Year4>-<Month,2>-<Day,2>';
@@ -287,6 +296,12 @@ page 77006 "NWV IC Inv. Valuation UPI"
             if FilterExpr <> '' then
                 FilterExpr += ' and ';
             FilterExpr += StrSubstNo('productcatefilter eq ''%1''', ProductCategory);
+        end;
+
+        if EntityCode <> '' then begin
+            if FilterExpr <> '' then
+                FilterExpr += ' and ';
+            FilterExpr += StrSubstNo('entityfilter eq ''%1''', EntityCode);
         end;
 
         if FilterExpr = '' then
@@ -352,6 +367,7 @@ page 77006 "NWV IC Inv. Valuation UPI"
 
         Valuation."IC Partner Code" := CopyStr(GetJsonText(LineObject, 'icpartnercode'), 1, MaxStrLen(Valuation."IC Partner Code"));
         Valuation."Product Category" := CopyStr(GetJsonText(LineObject, 'productcategory'), 1, MaxStrLen(Valuation."Product Category"));
+        Valuation."Entity" := CopyStr(GetJsonText(LineObject, 'entity'), 1, MaxStrLen(Valuation."Entity"));
         if (Valuation."IC Partner Code" = '') or (Valuation."Product Category" = '') then
             exit;
 

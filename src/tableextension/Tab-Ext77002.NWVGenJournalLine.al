@@ -39,6 +39,13 @@ tableextension 77002 "NWV Gen. Journal Line" extends "Gen. Journal Line"
             DataClassification = CustomerContent;
             Editable = false;
         }
+        field(50200; "NWV Consol. Trans. Method"; Option)
+        {
+            Caption = 'NWV Consol. Trans. Method';
+            OptionCaption = 'Average Rate (Manual),Closing Rate,Historical Rate,Composite Rate,Equity Rate';
+            OptionMembers = "Average Rate (Manual)","Closing Rate","Historical Rate","Composite Rate","Equity Rate";
+            Editable = false;
+        }
     }
     trigger OnBeforeInsert()
     begin

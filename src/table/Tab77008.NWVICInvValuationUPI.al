@@ -111,6 +111,14 @@ table 77008 "NWV IC Inv. Valuation UPI"
         {
             Caption = 'Entry Type';
         }
+        field(23; "Entity"; Code[20])
+        {
+            Caption = 'Entity';
+        }
+        field(24; "Adjustment"; Code[20])
+        {
+            Caption = 'Adjustment';
+        }
 
     }
 

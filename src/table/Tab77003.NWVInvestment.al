@@ -64,6 +64,21 @@ table 77003 "NWV Investment"
             Caption = 'Status';
             DataClassification = CustomerContent;
         }
+        field(9; "Depreciation Goodwill"; Decimal)
+        {
+            Caption = 'Depreciation Goodwill';
+            DataClassification = CustomerContent;
+            trigger OnValidate()
+            begin
+                "Closing Goodwill" := Goodwill - "Depreciation Goodwill";
+            end;
+        }
+        field(10; "Closing Goodwill"; Decimal)
+        {
+            Caption = 'Closing Goodwill';
+            DataClassification = CustomerContent;
+            Editable = false;
+        }
     }
     keys
     {

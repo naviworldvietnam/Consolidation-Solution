@@ -28,6 +28,19 @@ tableextension 77003 "NWV Business Unit" extends "Business Unit"
             Caption = 'Tenant ID';
             DataClassification = SystemMetadata;
         }
+        field(50105; "NWV Equity Rate"; Decimal)
+        {
+            Caption = 'Equity Currency Factor';
+            DataClassification = CustomerContent;
+            DecimalPlaces = 0 : 15;
+        }
+        field(50106; "NWV Composite Rate"; Decimal)
+        {
+            Caption = 'Composite Currency Factor';
+            DataClassification = CustomerContent;
+            DecimalPlaces = 0 : 15;
+        }
+
 
     }
 

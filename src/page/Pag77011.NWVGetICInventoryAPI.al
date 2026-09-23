@@ -45,6 +45,10 @@ page 77011 "NWV Get IC Inventory API"
                 {
 
                 }
+                field(entity; gEntity)
+                {
+
+                }
                 field(icpartnercodefilter; Rec."Global Dimension 1 Code")
                 {
                     Caption = 'IC Partner Code Filter';
@@ -52,6 +56,10 @@ page 77011 "NWV Get IC Inventory API"
                 field(productcatefilter; Rec."Global Dimension 2 Code")
                 {
                     Caption = 'Product Category Filter';
+                }
+                field(entityfilter; Rec."Source No.")
+                {
+                    Caption = 'Entity Filter';
                 }
                 field(itemno; Rec."Item No.")
                 {
@@ -101,6 +109,9 @@ page 77011 "NWV Get IC Inventory API"
         gBU: Code[20];
         gICPartnerCode: Code[20];
         gProductCategory: Code[20];
+        gEntity: Code[20];
+        gEntityCodeParam: Code[20];
+        gEntityDimFieldNo: Integer;
         gEndingQty: Decimal;
         gEndingInvValue: Decimal;
         gInvtGLAccount: Code[20];
@@ -124,12 +135,14 @@ page 77011 "NWV Get IC Inventory API"
         lRec_Dimension: Record Dimension;
         lRec_GLSetup: Record "General Ledger Setup";
     begin
-        Rec.SetLoadFields("Entry No.", "Posting Date", "Location Code", "Item No.", "Remaining Quantity", "Entry Type", "Global Dimension 1 Code", "Global Dimension 2 Code");
+        Rec.SetLoadFields("Entry No.", "Posting Date", "Location Code", "Item No.", "Remaining Quantity", "Entry Type", "Global Dimension 1 Code", "Global Dimension 2 Code", "Source No.");
 
         gICPartnerCodeParam := CopyStr(Rec.GetFilter("Global Dimension 1 Code"), 1, MaxStrLen(gICPartnerCodeParam));
         gProductCategoryParam := CopyStr(Rec.GetFilter("Global Dimension 2 Code"), 1, MaxStrLen(gProductCategoryParam));
+        gEntityCodeParam := CopyStr(Rec.GetFilter("Source No."), 1, MaxStrLen(gEntityCodeParam));
         Rec.SetRange("Global Dimension 1 Code");
         Rec.SetRange("Global Dimension 2 Code");
+        Rec.SetRange("Source No.");
 
         Rec.SetRange("Entry Type", Rec."Entry Type"::Purchase);
 
@@ -159,6 +172,33 @@ page 77011 "NWV Get IC Inventory API"
             end;
         end;
 
+        // Resolve once which dimension "column" holds the Entity Code (invariant for the whole request).
+        if gEntityCodeParam <> '' then begin
+            lRec_Dimension.Reset();
+            lRec_Dimension.SetRange(Code, gEntityCodeParam);
+            if lRec_Dimension.FindFirst() then begin
+                lRec_GLSetup.Get();
+                case lRec_Dimension.Code of
+                    lRec_GLSetup."Global Dimension 1 Code":
+                        gEntityDimFieldNo := 1;
+                    lRec_GLSetup."Global Dimension 2 Code":
+                        gEntityDimFieldNo := 2;
+                    lRec_GLSetup."Shortcut Dimension 3 Code":
+                        gEntityDimFieldNo := 3;
+                    lRec_GLSetup."Shortcut Dimension 4 Code":
+                        gEntityDimFieldNo := 4;
+                    lRec_GLSetup."Shortcut Dimension 5 Code":
+                        gEntityDimFieldNo := 5;
+                    lRec_GLSetup."Shortcut Dimension 6 Code":
+                        gEntityDimFieldNo := 6;
+                    lRec_GLSetup."Shortcut Dimension 7 Code":
+                        gEntityDimFieldNo := 7;
+                    lRec_GLSetup."Shortcut Dimension 8 Code":
+                        gEntityDimFieldNo := 8;
+                end;
+            end;
+        end;
+
         //Fiter Dimension Code Mapping <> ''
         FindDimensionMapping(gICPartnerCodeParam, gProductCategoryParam);
     end;
@@ -176,6 +216,7 @@ page 77011 "NWV Get IC Inventory API"
         clear(gConsValueAmount);
         Clear(gUnitCost);
         Clear(gProductCategory);
+        Clear(gEntity);
         Rec.CalcFields("Cost Amount (Actual)");
         // gEndingInvValue := Rec."Cost Amount (Actual)";
 
@@ -244,6 +285,45 @@ page 77011 "NWV Get IC Inventory API"
                 end;
         end;
         //IC PARTNER CODE +
+
+        //ENTITY - only touch the resolved dimension column
+        case gEntityDimFieldNo of
+            1:
+                gEntity := Rec."Global Dimension 1 Code";
+            2:
+                gEntity := Rec."Global Dimension 2 Code";
+            3:
+                begin
+                    Rec.CalcFields("Shortcut Dimension 3 Code");
+                    gEntity := Rec."Shortcut Dimension 3 Code";
+                end;
+            4:
+                begin
+                    Rec.CalcFields("Shortcut Dimension 4 Code");
+                    gEntity := Rec."Shortcut Dimension 4 Code";
+                end;
+            5:
+                begin
+                    Rec.CalcFields("Shortcut Dimension 5 Code");
+                    gEntity := Rec."Shortcut Dimension 5 Code";
+                end;
+            6:
+                begin
+                    Rec.CalcFields("Shortcut Dimension 6 Code");
+                    gEntity := Rec."Shortcut Dimension 6 Code";
+                end;
+            7:
+                begin
+                    Rec.CalcFields("Shortcut Dimension 7 Code");
+                    gEntity := Rec."Shortcut Dimension 7 Code";
+                end;
+            8:
+                begin
+                    Rec.CalcFields("Shortcut Dimension 8 Code");
+                    gEntity := Rec."Shortcut Dimension 8 Code";
+                end;
+        end;
+        //ENTITY +
     end;
 
     local procedure GetProductCategory(pDimCode: code[20]; pDimValueBU: Code[20]): Code[20]

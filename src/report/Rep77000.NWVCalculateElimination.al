@@ -136,9 +136,11 @@ report 77000 "NWV Calculate Elimination"
                 EliminationRuleLine.SetRange("EL Code", CurrentRule.Code);
                 if EliminationRuleLine.FindSet() then
                     repeat
-                        if (EliminationRuleLine."Source Account" = DataTemp.Code_1) or
+                        if AccountMatchesFilter(EliminationRuleLine."Source Account", DataTemp.Code_1) or
                            (EliminationRuleLine."Destination Account" = DataTemp.Code_1)
                         then begin
+                            if EliminationRuleLine."Account Specification" = EliminationRuleLine."Account Specification"::Source then
+                                EliminationRuleLine."Source Account" := CopyStr(DataTemp.Code_1, 1, MaxStrLen(EliminationRuleLine."Source Account"));
                             AmountToEliminate := ApplyPostingSign(EliminationRuleLine, DataTemp.Decimal_1);
                             if AmountToEliminate <> 0 then begin
                                 EntryNo := InsertEliminationEntry(CurrentRule, EliminationRuleLine, AmountToEliminate, 0, CopyStr(DataTemp.Code_3, 1, 20), DataTemp.Date_1, CopyStr(DataTemp.Code_2, 1, 20), false);
@@ -164,6 +166,7 @@ report 77000 "NWV Calculate Elimination"
         EntryNo: Integer;
         AdditionalEntryNo: Integer;
         SourceDimSetID: Integer;
+        TempGLAccount: Record "G/L Account" temporary;
     begin
         // PeriodStartDate := GetPeriodStartDate(PostingDate, CurrentRule."Calculation Period");
         PeriodStartDate := ValidateDate(PostingDate, CurrentRule."Calculation Period");
@@ -178,12 +181,16 @@ report 77000 "NWV Calculate Elimination"
                 SourceDim.SetRange("EL Line No.", EliminationRuleLine."EL Line No.");
                 SourceDim.SetRange("Dimension Code", ConsoSetup."NWV IC Partner Code");
                 IF SourceDim.FindFirst() then begin
-                    SourceDimSetID := GetSourceDimSetID(EliminationRuleLine);
-                    AmountToEliminate := CalculateAmountBySourceDimensions(EliminationRuleLine, PeriodStartDate, PostingDate, SourceDimSetID);
-                    AmountToEliminate := ApplyPostingSign(EliminationRuleLine, AmountToEliminate);
-                    if AmountToEliminate <> 0 then begin
-                        ListOfEliEntryNo.Add(InsertEliminationEntry(CurrentRule, EliminationRuleLine, AmountToEliminate, 0, GetSingleBusinessUnitCode(), PostingDate, SourceDim."Dimension Value Code", false));
-                    end;
+                    BuildSourceAccountList(EliminationRuleLine, TempGLAccount);
+                    if TempGLAccount.FindSet() then
+                        repeat
+                            EliminationRuleLine."Source Account" := TempGLAccount."No.";
+                            SourceDimSetID := GetSourceDimSetID(EliminationRuleLine);
+                            AmountToEliminate := CalculateAmountBySourceDimensions(EliminationRuleLine, PeriodStartDate, PostingDate, SourceDimSetID);
+                            AmountToEliminate := ApplyPostingSign(EliminationRuleLine, AmountToEliminate);
+                            if AmountToEliminate <> 0 then
+                                ListOfEliEntryNo.Add(InsertEliminationEntry(CurrentRule, EliminationRuleLine, AmountToEliminate, 0, GetSingleBusinessUnitCode(), PostingDate, SourceDim."Dimension Value Code", false));
+                        until TempGLAccount.Next() = 0;
                 end
 
             until EliminationRuleLine.Next() = 0;
@@ -191,6 +198,7 @@ report 77000 "NWV Calculate Elimination"
         Foreach EntryNo in ListOfEliEntryNo do Begin
             AdditionalEntryNo := 0;
             EliminationEntry.Get(EntryNo);
+            EliminationEntry2.Reset();
             EliminationRuleLine.Get(EliminationEntry."Elimination Code", EliminationEntry."Elimination Line No.");
             EliminationEntry2.SetRange("Posting Date", EliminationEntry."Posting Date");
             EliminationEntry2.SetRange("Elimination Code", EliminationEntry."Elimination Code");
@@ -447,7 +455,7 @@ report 77000 "NWV Calculate Elimination"
             exit(EliminationRuleLine."Fixed Amount");
 
         GLEntry.Reset();
-        GLEntry.SetRange("G/L Account No.", EliminationRuleLine."Source Account");
+        GLEntry.SetFilter("G/L Account No.", EliminationRuleLine."Source Account");
         GLEntry.SetRange("Posting Date", FromDate, ToDate);
         if SourceDimSetID <> 0 then
             GLEntry.SetRange("Dimension Set ID", SourceDimSetID);
@@ -458,6 +466,53 @@ report 77000 "NWV Calculate Elimination"
         TotalAmount := GLEntry.Amount;
 
         exit(TotalAmount);
+    end;
+
+    local procedure BuildSourceAccountList(EliminationRuleLine: Record "NWV Elimination Rule Line"; var TempGLAccount: Record "G/L Account" temporary)
+    var
+        GLAccount: Record "G/L Account";
+    begin
+        // Expand the (possibly wildcard/free-text) Source Account filter into the concrete
+        // G/L accounts it matches, so each account is processed exactly as if the user had
+        // entered it on its own elimination rule line. When the filter matches nothing
+        // (blank, Fixed Value, or non-existent account) the original value is kept so the
+        // existing single-account behaviour is preserved.
+        TempGLAccount.Reset();
+        TempGLAccount.DeleteAll();
+        if EliminationRuleLine."Source Account" <> '' then begin
+            GLAccount.SetLoadFields("No.");
+            GLAccount.SetFilter("No.", EliminationRuleLine."Source Account");
+            if GLAccount.FindSet() then
+                repeat
+                    TempGLAccount.Init();
+                    TempGLAccount."No." := GLAccount."No.";
+                    TempGLAccount.Insert();
+                until GLAccount.Next() = 0;
+        end;
+        if TempGLAccount.IsEmpty() then begin
+            TempGLAccount.Init();
+            TempGLAccount."No." := EliminationRuleLine."Source Account";
+            TempGLAccount.Insert();
+        end;
+    end;
+
+    local procedure AccountMatchesFilter(AccountFilter: Text; AccountNo: Code[20]): Boolean
+    var
+        GLAccount: Record "G/L Account";
+    begin
+        // Returns true when AccountNo is one of the G/L accounts matched by the free-text
+        // Source Account filter (e.g. '131*' matches '131111'). An exact account behaves
+        // like a plain equality check.
+        if (AccountFilter = '') or (AccountNo = '') then
+            exit(false);
+        GLAccount.SetLoadFields("No.");
+        GLAccount.SetFilter("No.", AccountFilter);
+        if GLAccount.FindSet() then
+            repeat
+                if GLAccount."No." = AccountNo then
+                    exit(true);
+            until GLAccount.Next() = 0;
+        exit(false);
     end;
 
     local procedure GetSourceDimSetID(EliminationRuleLine: Record "NWV Elimination Rule Line"): Integer
@@ -704,6 +759,8 @@ report 77000 "NWV Calculate Elimination"
             if lRec_ConsSetup."NWV Elimination Diff." = lRec_ConsSetup."NWV Elimination Diff."::"Post to Account" then begin
                 lRec_ConsSetup.TestField("NWV Diff. GL Account");
                 GenJournalLine.Validate("Bal. Account No.", lRec_ConsSetup."NWV Diff. GL Account");
+                if EliminationEntry."Dimension Set ID" <> 0 then
+                    GenJournalLine.Validate("Dimension Set ID", EliminationEntry."Dimension Set ID");
             end;
         end;
 

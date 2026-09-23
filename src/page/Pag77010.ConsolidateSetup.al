@@ -21,6 +21,14 @@ page 77010 "Consolidate Setup"
                 {
                     ToolTip = 'Specifies the value of the Product Category field.', Comment = '%';
                 }
+                field("NWV Entity Code"; Rec."NWV Entity Code")
+                {
+
+                }
+                field("NWV Cons. Trans. Method"; Rec."NWV Cons. Trans. Method")
+                {
+
+                }
             }
             group("%GM")
             {
@@ -51,6 +59,10 @@ page 77010 "Consolidate Setup"
 
                 }
                 field("NWV Diff. GL Account"; Rec."NWV Diff. GL Account")
+                {
+
+                }
+                field("NWV UPI Calculation"; Rec."NWV UPI Calculation")
                 {
 
                 }

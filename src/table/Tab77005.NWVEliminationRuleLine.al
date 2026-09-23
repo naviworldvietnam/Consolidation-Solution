@@ -24,7 +24,7 @@ table 77005 "NWV Elimination Rule Line"
         field(4; "Source Account"; Code[20])
         {
             Caption = 'Source Account';
-            TableRelation = "G/L Account";
+            // TableRelation = "G/L Account";
         }
         field(5; "Account Specification"; Option)
         {

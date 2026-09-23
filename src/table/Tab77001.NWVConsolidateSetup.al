@@ -37,6 +37,22 @@ table 77001 "NWV Consolidate Setup"
             DataClassification = CustomerContent;
             TableRelation = "G/L Account"."No.";
         }
+        field(7; "NWV UPI Calculation"; Enum "NWV UPI Calculation")
+        {
+            Caption = 'UPI Calculation';
+            DataClassification = CustomerContent;
+        }
+        field(8; "NWV Cons. Trans. Method"; Enum "NWV Cons. Trans. Method")
+        {
+            Caption = 'Consol. Translation Method';
+            DataClassification = CustomerContent;
+        }
+        field(25; "NWV Entity Code"; Code[20])
+        {
+            Caption = 'Entity Code';
+            DataClassification = CustomerContent;
+            TableRelation = Dimension.Code;
+        }
         field(26; "NWV IC Partner Code"; Code[20])
         {
             Caption = 'IC Partner Code';
