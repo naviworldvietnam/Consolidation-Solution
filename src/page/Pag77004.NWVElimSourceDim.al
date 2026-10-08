@@ -27,6 +27,11 @@ page 77004 "NWV Elim Source Dim"
                 field("Dimension Value Code"; Rec."Dimension Value Code")
                 {
                     ApplicationArea = All;
+                    Visible = true;
+                }
+                field("Dimension Value Filter"; Rec."Dimension Value Filter")
+                {
+                    ApplicationArea = All;
                 }
                 field("Dimension Value"; Rec."Dimension Value")
                 {

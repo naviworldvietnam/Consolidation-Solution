@@ -10,4 +10,8 @@ enum 77003 "NWV UPI Calculation"
     {
         Caption = 'Item Category';
     }
+    value(2; "IC Partner")
+    {
+        Caption = 'IC Partner';
+    }
 }

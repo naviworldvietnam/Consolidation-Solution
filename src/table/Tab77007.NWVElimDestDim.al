@@ -55,6 +55,19 @@ table 77007 "NWV Elim Dest Dim"
             Caption = 'Dimension Value';
             Editable = false;
         }
+        //NR01
+        field(6; "Dimension Value Filter"; Text[250])
+        {
+            Caption = 'Dimension Value Filter';
+
+            trigger OnValidate()
+            var
+
+            begin
+
+            end;
+        }
+        //NR01 +
     }
 
     keys

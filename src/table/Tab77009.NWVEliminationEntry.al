@@ -120,6 +120,80 @@ table 77009 "NWV Elimination Entry"
         {
             Caption = 'Is Diff. Amount';
         }
+        field(25; "Orginal Dimension Set ID"; Integer)
+        {
+            Caption = 'Orginal Dimension Set ID';
+        }
+        field(30; "Dimension 1 Code"; Code[20])
+        {
+            CaptionClass = '1,1,1';
+            Caption = 'Dimension 1 Code';
+            TableRelation = "Dimension Value".Code where("Global Dimension No." = const(1));
+        }
+        field(31; "Dimension 2 Code"; Code[20])
+        {
+            CaptionClass = '1,1,2';
+            Caption = 'Dimension 2 Code';
+            TableRelation = "Dimension Value".Code where("Global Dimension No." = const(2));
+        }
+        field(32; "Dimension 3 Code"; Code[20])
+        {
+            CaptionClass = '1,2,3';
+            Caption = 'Dimension 3 Code';
+            Editable = false;
+            FieldClass = FlowField;
+            CalcFormula = lookup("Dimension Set Entry"."Dimension Value Code" where("Dimension Set ID" = field("Dimension Set ID"),
+                                                                                    "Global Dimension No." = const(3)));
+        }
+        field(34; "Dimension 4 Code"; Code[20])
+        {
+            CaptionClass = '1,2,4';
+            Caption = 'Dimension 4 Code';
+            Editable = false;
+            FieldClass = FlowField;
+            CalcFormula = lookup("Dimension Set Entry"."Dimension Value Code" where("Dimension Set ID" = field("Dimension Set ID"),
+                                                                                    "Global Dimension No." = const(4)));
+        }
+        field(35; "Dimension 5 Code"; Code[20])
+        {
+            CaptionClass = '1,2,5';
+            Caption = 'Dimension 5 Code';
+            Editable = false;
+            FieldClass = FlowField;
+            CalcFormula = lookup("Dimension Set Entry"."Dimension Value Code" where("Dimension Set ID" = field("Dimension Set ID"),
+                                                                                    "Global Dimension No." = const(5)));
+        }
+        field(36; "Dimension 6 Code"; Code[20])
+        {
+            CaptionClass = '1,2,6';
+            Caption = 'Dimension 6 Code';
+            Editable = false;
+            FieldClass = FlowField;
+            CalcFormula = lookup("Dimension Set Entry"."Dimension Value Code" where("Dimension Set ID" = field("Dimension Set ID"),
+                                                                                    "Global Dimension No." = const(6)));
+        }
+        field(37; "Dimension 7 Code"; Code[20])
+        {
+            CaptionClass = '1,2,7';
+            Caption = 'Dimension 7 Code';
+            Editable = false;
+            FieldClass = FlowField;
+            CalcFormula = lookup("Dimension Set Entry"."Dimension Value Code" where("Dimension Set ID" = field("Dimension Set ID"),
+                                                                                    "Global Dimension No." = const(7)));
+        }
+        field(38; "Dimension 8 Code"; Code[20])
+        {
+            CaptionClass = '1,2,8';
+            Caption = 'Dimension 8 Code';
+            Editable = false;
+            FieldClass = FlowField;
+            CalcFormula = lookup("Dimension Set Entry"."Dimension Value Code" where("Dimension Set ID" = field("Dimension Set ID"),
+                                                                                    "Global Dimension No." = const(8)));
+        }
+        field(39; "Orginal Amount"; Decimal)
+        {
+            DataClassification = CustomerContent;
+        }
     }
 
     keys

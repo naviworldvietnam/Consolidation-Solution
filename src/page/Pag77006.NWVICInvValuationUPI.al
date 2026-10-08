@@ -238,6 +238,7 @@ page 77006 "NWV IC Inv. Valuation UPI"
             Error('Failed to obtain access token.');
 
         Url := BusinessUnit."NWV API Get IC Inventory" + BuildFilter(pToDate, pICPartnerCode, pProductCategory, pEntityCode);
+
         // Initialize the HTTP request
         RequestMsg.SetRequestUri(Url);
         RequestMsg.Method := 'GET';
@@ -362,14 +363,20 @@ page 77006 "NWV IC Inv. Valuation UPI"
         lICRevenue_Amt: Decimal;
         lICCOGS_Amt: Decimal;
     begin
-
+        lRec_ConsSetup.Get();
         Valuation.Init();
 
         Valuation."IC Partner Code" := CopyStr(GetJsonText(LineObject, 'icpartnercode'), 1, MaxStrLen(Valuation."IC Partner Code"));
         Valuation."Product Category" := CopyStr(GetJsonText(LineObject, 'productcategory'), 1, MaxStrLen(Valuation."Product Category"));
         Valuation."Entity" := CopyStr(GetJsonText(LineObject, 'entity'), 1, MaxStrLen(Valuation."Entity"));
-        if (Valuation."IC Partner Code" = '') or (Valuation."Product Category" = '') then
-            exit;
+        // if lRec_ConsSetup."NWV UPI Calculation" = lRec_ConsSetup."NWV UPI Calculation"::"IC Partner" then begin
+        //     if (Valuation."IC Partner Code" = '') then
+        //         exit;
+        // end
+        // else begin
+        //     if (Valuation."IC Partner Code" = '') or (Valuation."Product Category" = '') then
+        //         exit;
+        // end;
 
         Valuation."Entry No." := CopyStr(GetJsonText(LineObject, 'entryno'), 1, MaxStrLen(Valuation."Entry No."));
         Valuation."Business Unit Code" := CopyStr(pBU, 1, MaxStrLen(Valuation."Business Unit Code"));
@@ -386,7 +393,7 @@ page 77006 "NWV IC Inv. Valuation UPI"
         Valuation."Consolidated Inventory Value" := GetJsonDecimal(LineObject, 'consvalueamount');
         Valuation."Entry Type" := CopyStr(GetJsonText(LineObject, 'entrytype'), 1, MaxStrLen(Valuation."Entry Type"));
         //IC Revenue
-        lRec_ConsSetup.Get();
+
         lRec_ConsSetup.TestField("IC Revenue");
         lRec_ConsSetup.TestField("IC COGS");
         Clear(lRec_GLEntries);
@@ -395,7 +402,8 @@ page 77006 "NWV IC Inv. Valuation UPI"
         lRec_GLEntries.SetFilter("G/L Account No.", lRec_ConsSetup."IC Revenue");
         lRec_GLEntries.SetRange("Global Dimension 1 Code", Valuation."Business Unit Code");
         lRec_GLEntries.SetRange("Business Unit Code", Valuation."IC Partner Code");
-        lRec_GLEntries.SetRange("Global Dimension 2 Code", Valuation."Product Category");
+        if lRec_ConsSetup."NWV UPI Calculation" <> lRec_ConsSetup."NWV UPI Calculation"::"IC Partner" then
+            lRec_GLEntries.SetRange("Global Dimension 2 Code", Valuation."Product Category");
         lRec_GLEntries.CalcSums(Amount);
         lICRevenue_Amt := Abs(lRec_GLEntries.Amount);
         //IC Revenue +
@@ -407,7 +415,8 @@ page 77006 "NWV IC Inv. Valuation UPI"
         lRec_GLEntries.SetFilter("G/L Account No.", lRec_ConsSetup."IC COGS");
         lRec_GLEntries.SetRange("Global Dimension 1 Code", Valuation."Business Unit Code");
         lRec_GLEntries.SetRange("Business Unit Code", Valuation."IC Partner Code");
-        lRec_GLEntries.SetRange("Global Dimension 2 Code", Valuation."Product Category");
+        if lRec_ConsSetup."NWV UPI Calculation" <> lRec_ConsSetup."NWV UPI Calculation"::"IC Partner" then
+            lRec_GLEntries.SetRange("Global Dimension 2 Code", Valuation."Product Category");
         lRec_GLEntries.CalcSums(Amount);
         lICCOGS_Amt := lRec_GLEntries.Amount;
         //IC COGS +
@@ -417,10 +426,15 @@ page 77006 "NWV IC Inv. Valuation UPI"
             Valuation."% GM" := Round(((lICRevenue_Amt - lICCOGS_Amt) / lICRevenue_Amt) * 100);
 
         Valuation."UPI Amount" := Valuation."Ending Inventory Value" * (Valuation."% GM" / 100);
-        if Valuation."Product Category" <> '' then begin
-            if lRec_ConsInvGroup.Get(Valuation."Product Category") then
-                Valuation."Consol-Inventory G/L Account" := lRec_ConsInvGroup."Inventory G/L Account";
-        end;
+        //Chỉnh sửa theo design mới
+        if lRec_ConsInvGroup.Get(Valuation."Inventory Posting Group") then
+            Valuation."Consol-Inventory G/L Account" := lRec_ConsInvGroup."Inventory G/L Account";
+        // if Valuation."Product Category" <> '' then begin
+        //     if lRec_ConsInvGroup.Get(Valuation."Product Category") then
+        //         Valuation."Consol-Inventory G/L Account" := lRec_ConsInvGroup."Inventory G/L Account";
+        // end;
+
+        //Chỉnh sửa theo design mới +
         Valuation.Insert(true);
     end;
 

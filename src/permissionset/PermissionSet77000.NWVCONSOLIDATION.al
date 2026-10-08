@@ -37,5 +37,12 @@ permissionset 77000 "NWV CONSOLIDATION"
         page "NWV Elimination Rules" = X,
         page "NWV Get IC Inventory API" = X,
         page "NWV IC Inv. Valuation UPI" = X,
-        page "NWV Investment List" = X;
+        page "NWV Investment List" = X,
+        tabledata "NWV GL Account Temp" = RIMD,
+        table "NWV GL Account Temp" = X,
+        codeunit "NWV Cons. Rate Buffer" = X,
+        codeunit "NWV Consol. Event Mgt." = X,
+        xmlport "NWV Import IC Inv. Valuation" = X,
+        page "NWV Currency Factor Selector" = X,
+        page "NWV Get IC Inv. Parameters" = X;
 }

@@ -31,11 +31,16 @@ page 77012 "NWV Get IC Inv. Parameters"
         lRec_ConsSetup: Record "NWV Consolidate Setup";
     begin
         pToDate := ToDate;
-        if lRec_ConsSetup.Get() then begin
-            pICPartnerCode := lRec_ConsSetup."NWV IC Partner Code";
-            pProductCategory := lRec_ConsSetup."Product Category";
-            pEntityCode := lRec_ConsSetup."NWV Entity Code";
-        end;
+        if lRec_ConsSetup.Get() then
+            if lRec_ConsSetup."NWV UPI Calculation" = lRec_ConsSetup."NWV UPI Calculation"::"IC Partner" then begin
+                pICPartnerCode := lRec_ConsSetup."NWV IC Partner Code";
+                pProductCategory := '';
+                pEntityCode := lRec_ConsSetup."NWV Entity Code";
+            end else begin
+                pICPartnerCode := lRec_ConsSetup."NWV IC Partner Code";
+                pProductCategory := lRec_ConsSetup."Product Category";
+                pEntityCode := lRec_ConsSetup."NWV Entity Code";
+            end;
 
     end;
 }

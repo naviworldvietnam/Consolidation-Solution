@@ -65,6 +65,35 @@ table 77001 "NWV Consolidate Setup"
             DataClassification = CustomerContent;
             TableRelation = "No. Series";
         }
+        //NR01
+        field(28; "NWV IC Pair Dimension"; Text[250])
+        {
+            Caption = 'IC Pair Dimension';
+            DataClassification = CustomerContent;
+            trigger OnLookup()
+            begin
+                LookupDimensionCodes("NWV IC Pair Dimension");
+            end;
+        }
+        field(29; "NWV Calculate Dimension"; Text[250])
+        {
+            Caption = 'Calculate Dimension';
+            DataClassification = CustomerContent;
+            trigger OnLookup()
+            begin
+                LookupDimensionCodes("NWV Calculate Dimension");
+            end;
+        }
+        field(30; "NWV Consol. Journal Dim."; Text[250])
+        {
+            Caption = 'Consol. Journal Dimension';
+            DataClassification = CustomerContent;
+            trigger OnLookup()
+            begin
+                LookupDimensionCodes("NWV Consol. Journal Dim.");
+            end;
+        }
+        //NR01 +
 
 
     }
@@ -82,6 +111,29 @@ table 77001 "NWV Consolidate Setup"
             Init();
             Insert(true);
         end;
+    end;
+
+    local procedure LookupDimensionCodes(var DimensionField: Text[250])
+    var
+        Dimension: Record Dimension;
+        DimensionList: Page "Dimensions";
+        SelectedCodes: Text;
+        DimSeparatorTok: Label '|', Locked = true;
+    begin
+        DimensionList.LookupMode(true);
+        if DimensionList.RunModal() <> Action::LookupOK then
+            exit;
+
+        DimensionList.SetSelectionFilter(Dimension);
+        if Dimension.FindSet() then
+            repeat
+                if SelectedCodes = '' then
+                    SelectedCodes := Dimension.Code
+                else
+                    SelectedCodes += DimSeparatorTok + Dimension.Code;
+            until Dimension.Next() = 0;
+
+        DimensionField := CopyStr(SelectedCodes, 1, MaxStrLen(DimensionField));
     end;
 
 

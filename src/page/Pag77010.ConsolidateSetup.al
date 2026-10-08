@@ -29,6 +29,19 @@ page 77010 "Consolidate Setup"
                 {
 
                 }
+                field("NWV IC Pair Dimension"; Rec."NWV IC Pair Dimension")
+                {
+
+                }
+                field("NWV Calculate Dimension"; Rec."NWV Calculate Dimension")
+                {
+
+                }
+                field("NWV Consol. Journal Dim."; Rec."NWV Consol. Journal Dim.")
+                {
+
+                }
+
             }
             group("%GM")
             {

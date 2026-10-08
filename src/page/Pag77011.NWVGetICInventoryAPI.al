@@ -153,21 +153,45 @@ page 77011 "NWV Get IC Inventory API"
                 lRec_GLSetup.Get();
                 case lRec_Dimension.Code of
                     lRec_GLSetup."Global Dimension 1 Code":
-                        gICDimFieldNo := 1;
+                        begin
+                            Rec.SetFilter("Global Dimension 1 Code", '<>%1', '');
+                            gICDimFieldNo := 1;
+                        end;
                     lRec_GLSetup."Global Dimension 2 Code":
-                        gICDimFieldNo := 2;
+                        begin
+                            Rec.SetFilter("Global Dimension 2 Code", '<>%1', '');
+                            gICDimFieldNo := 2;
+                        end;
                     lRec_GLSetup."Shortcut Dimension 3 Code":
-                        gICDimFieldNo := 3;
+                        begin
+                            Rec.SetFilter("Shortcut Dimension 3 Code", '<>%1', '');
+                            gICDimFieldNo := 3;
+                        end;
                     lRec_GLSetup."Shortcut Dimension 4 Code":
-                        gICDimFieldNo := 4;
+                        begin
+                            Rec.SetFilter("Shortcut Dimension 4 Code", '<>%1', '');
+                            gICDimFieldNo := 4;
+                        end;
                     lRec_GLSetup."Shortcut Dimension 5 Code":
-                        gICDimFieldNo := 5;
+                        begin
+                            Rec.SetFilter("Shortcut Dimension 5 Code", '<>%1', '');
+                            gICDimFieldNo := 5;
+                        end;
                     lRec_GLSetup."Shortcut Dimension 6 Code":
-                        gICDimFieldNo := 6;
+                        begin
+                            Rec.SetFilter("Shortcut Dimension 6 Code", '<>%1', '');
+                            gICDimFieldNo := 6;
+                        end;
                     lRec_GLSetup."Shortcut Dimension 7 Code":
-                        gICDimFieldNo := 7;
+                        begin
+                            Rec.SetFilter("Shortcut Dimension 7 Code", '<>%1', '');
+                            gICDimFieldNo := 7;
+                        end;
                     lRec_GLSetup."Shortcut Dimension 8 Code":
-                        gICDimFieldNo := 8;
+                        begin
+                            Rec.SetFilter("Shortcut Dimension 8 Code", '<>%1', '');
+                            gICDimFieldNo := 8;
+                        end;
                 end;
             end;
         end;
@@ -376,7 +400,7 @@ page 77011 "NWV Get IC Inventory API"
                 end;
                 if lRec_GLSetup."Shortcut Dimension 8 Code" = lRec_Dimension.Code then begin
                     Rec.SetFilter("Shortcut Dimension 8 Code", '<>%1', '');
-                    gICCodeMapping := lRec_Dimension.Code;
+                    gProductMapping := lRec_Dimension.Code;
                 end;
             end;
         end;

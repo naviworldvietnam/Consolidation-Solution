@@ -40,10 +40,12 @@ page 77007 "NWV Elimination Entry"
                 field("Business Unit Code"; Rec."Business Unit Code")
                 {
                     ApplicationArea = All;
+                    Visible = false;
                 }
                 field("IC Partner Code"; Rec."IC Partner Code")
                 {
                     ApplicationArea = All;
+                    Visible = false;
                 }
                 field("G/L Account"; Rec."G/L Account")
                 {
@@ -98,6 +100,38 @@ page 77007 "NWV Elimination Entry"
                     ApplicationArea = All;
                 }
                 field("Deleted from Journal"; Rec."Deleted from Journal")
+                {
+                    ApplicationArea = All;
+                }
+                field("Dimension 1 Code"; Rec."Dimension 1 Code")
+                {
+                    ApplicationArea = All;
+                }
+                field("Dimension 2 Code"; Rec."Dimension 2 Code")
+                {
+                    ApplicationArea = All;
+                }
+                field("Dimension 3 Code"; Rec."Dimension 3 Code")
+                {
+                    ApplicationArea = All;
+                }
+                field("Dimension 4 Code"; Rec."Dimension 4 Code")
+                {
+                    ApplicationArea = All;
+                }
+                field("Dimension 5 Code"; Rec."Dimension 5 Code")
+                {
+                    ApplicationArea = All;
+                }
+                field("Dimension 6 Code"; Rec."Dimension 6 Code")
+                {
+                    ApplicationArea = All;
+                }
+                field("Dimension 7 Code"; Rec."Dimension 7 Code")
+                {
+                    ApplicationArea = All;
+                }
+                field("Dimension 8 Code"; Rec."Dimension 8 Code")
                 {
                     ApplicationArea = All;
                 }
