@@ -192,6 +192,7 @@ table 77009 "NWV Elimination Entry"
         }
         field(39; "Orginal Amount"; Decimal)
         {
+            Caption = 'Original Amount';
             DataClassification = CustomerContent;
         }
     }

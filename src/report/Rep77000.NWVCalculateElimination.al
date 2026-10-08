@@ -144,7 +144,8 @@ report 77000 "NWV Calculate Elimination"
                             AmountToEliminate := ApplyPostingSign(EliminationRuleLine, DataTemp.Decimal_1);
                             if AmountToEliminate <> 0 then begin
                                 EntryNo := InsertEliminationEntry(CurrentRule, EliminationRuleLine, AmountToEliminate, 0,
-                                    CopyStr(DataTemp.Code_3, 1, 20), DataTemp.Date_1, CopyStr(DataTemp.Code_2, 1, 20), false, '');
+                                    CopyStr(DataTemp.Code_3, 1, 20), DataTemp.Date_1, CopyStr(DataTemp.Code_2, 1, 20),
+                                    false, '', EliminationEntry);
                                 EliminationEntry.Get(EntryNo);
                                 InsertGenJournalLine(CurrentRule, EliminationRuleLine, EliminationEntry);
                             end;
@@ -214,7 +215,7 @@ report 77000 "NWV Calculate Elimination"
                                 // ListOfEliEntryNo.Add(InsertEliminationEntry(CurrentRule, EliminationRuleLine, AmountToEliminate, 0, GetSingleBusinessUnitCode(), PostingDate, SourceDim."Dimension Value Code", false));
                                 ListOfEliEntryNo.Add(InsertEliminationEntry(CurrentRule, EliminationRuleLine, AmountToEliminate,
                                     TempGLAccount."Dimension Set ID", GetSingleBusinessUnitCode(), PostingDate,
-                                    SourceDim."Dimension Value Code", false, TempGLAccount."No."));
+                                    SourceDim."Dimension Value Code", false, TempGLAccount."No.", EliminationEntry));
                         until TempGLAccount.Next() = 0;
                 end;
             until EliminationRuleLine.Next() = 0;
@@ -246,8 +247,7 @@ report 77000 "NWV Calculate Elimination"
                     AdditionalEntryNo := InsertEliminationEntry(CurrentRule, EliminationRuleLine,
                                 EliminationEntry."EL Calculated Amount" + EliminationEntry2."EL Calculated Amount",
                                 EliminationEntry."Dimension Set ID", GetSingleBusinessUnitCode(), PostingDate,
-                                SourceDim."Dimension Value Code", true, EliminationEntry."G/L Account");
-                    EliminationEntry.Validate("Orginal Amount", EliminationEntry."EL Calculated Amount");
+                                SourceDim."Dimension Value Code", true, EliminationEntry."G/L Account", EliminationEntry);
                     // if EliminationRuleLine."Posting Sign" = EliminationRuleLine."Posting Sign"::"Reverse Sign" then begin
                     //     EliminationEntry.Validate("EL Calculated Amount", EliminationEntry2."EL Calculated Amount" * -1);
                     //     EliminationEntry.Validate("EL Calculated Amount (LCY)", EliminationEntry2."EL Calculated Amount" * -1);
@@ -269,10 +269,10 @@ report 77000 "NWV Calculate Elimination"
                 End
             End
             else begin//Bút toán không tìm thấy đối ứng, thì coi như là Difference account
-                if EliminationEntry."Matching Pair Line No." = 0 then begin
-                    EliminationEntry."Is Diff. Amount" := true;
-                    EliminationEntry.Modify();
-                end
+                      // if EliminationEntry."Matching Pair Line No." = 0 then begin
+                EliminationEntry."Is Diff. Amount" := true;
+                EliminationEntry.Modify();
+                // end
             end;
             InsertGenJournalLine(CurrentRule, EliminationRuleLine, EliminationEntry);
             IF AdditionalEntryNo <> 0 then Begin
@@ -860,7 +860,7 @@ report 77000 "NWV Calculate Elimination"
     end;
 
     local procedure InsertEliminationEntry(EliminationRule: Record "NWV Elimination Rule"; EliminationRuleLine: Record "NWV Elimination Rule Line"; CalculatedAmount: Decimal; DimensionSetID: Integer; BusinessUnitCode: Code[20];
-        EntryPostingDate: Date; ICPartnerCode: Code[20]; pIsDiffAmt: Boolean; AccountNo: code[20]): Integer
+        EntryPostingDate: Date; ICPartnerCode: Code[20]; pIsDiffAmt: Boolean; AccountNo: code[20]; pSourceElEntry: Record "NWV Elimination Entry"): Integer
     VAR
         DimSetEntryTemp: Record "Dimension Set Entry" temporary;
         ElimDestDim: Record "NWV Elim Dest Dim";
@@ -888,6 +888,10 @@ report 77000 "NWV Calculate Elimination"
             EliminationEntry.Validate("G/L Account", EliminationRuleLine."Destination Account");
         EliminationEntry.Validate("Currency Code", EliminationRuleLine."Currency Code");
         EliminationEntry.Validate("IC Partner Code", ICPartnerCode);
+        if pIsDiffAmt then begin
+            EliminationEntry.Validate("Orginal Amount", pSourceElEntry."EL Calculated Amount");
+            EliminationEntry.Validate("Elimination Line No.", pSourceElEntry."Elimination Line No.");
+        end;
         //Revese Sign
         if (EliminationRuleLine."Posting Sign" = EliminationRuleLine."Posting Sign"::"Reverse Sign")
             and (pIsDiffAmt = false) then

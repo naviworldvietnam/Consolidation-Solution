@@ -17,6 +17,10 @@ page 77007 "NWV Elimination Entry"
                     ApplicationArea = All;
                     Editable = false;
                 }
+                field("Elimination Line No."; Rec."Elimination Line No.")
+                {
+                    ApplicationArea = All;
+                }
                 field("Posting Date"; Rec."Posting Date")
                 {
                     ApplicationArea = All;
@@ -60,6 +64,14 @@ page 77007 "NWV Elimination Entry"
                     ApplicationArea = All;
                 }
                 field("EL Calculated Amount (LCY)"; Rec."EL Calculated Amount (LCY)")
+                {
+                    ApplicationArea = All;
+                }
+                field("Orginal Amount"; Rec."Orginal Amount")
+                {
+                    ApplicationArea = All;
+                }
+                field("Matching Pair Line No."; Rec."Matching Pair Line No.")
                 {
                     ApplicationArea = All;
                 }
