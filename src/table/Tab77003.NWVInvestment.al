@@ -57,7 +57,7 @@ table 77003 "NWV Investment"
             Caption = 'Goodwill';
             DataClassification = CustomerContent;
             DecimalPlaces = 2;
-            // Editable = false;
+            Editable = false;
         }
         field(8; "Status"; Enum "NWV Investment Status")
         {

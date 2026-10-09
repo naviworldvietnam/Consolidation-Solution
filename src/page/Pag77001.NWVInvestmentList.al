@@ -44,6 +44,14 @@ page 77001 "NWV Investment List"
                 {
                     ToolTip = 'Specifies the value of the Goodwill field.', Comment = '%';
                 }
+                field("Depreciation Goodwill"; Rec."Depreciation Goodwill")
+                {
+                    ToolTip = 'Specifies the value of the Goodwill field.', Comment = '%';
+                }
+                field("Closing Goodwill"; Rec."Closing Goodwill")
+                {
+                    ToolTip = 'Specifies the value of the Goodwill field.', Comment = '%';
+                }
             }
         }
     }

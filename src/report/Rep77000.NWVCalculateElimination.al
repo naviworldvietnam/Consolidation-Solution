@@ -173,6 +173,7 @@ report 77000 "NWV Calculate Elimination"
         OrgDimCode1, OrgDimCode2 : code[20];
         DimMgt: Codeunit DimensionManagement;
         GlobalDimension1Code, GlobalDimension2Code : Code[20];
+        GroupMatchTotal: Decimal;
     begin
         // PeriodStartDate := GetPeriodStartDate(PostingDate, CurrentRule."Calculation Period");
         PeriodStartDate := ValidateDate(PostingDate, CurrentRule."Calculation Period");
@@ -182,25 +183,7 @@ report 77000 "NWV Calculate Elimination"
 
         if EliminationRuleLine.FindSet() then
             repeat
-                //backup
-                // SourceDim.Reset();
-                // SourceDim.SetRange("EL Code", EliminationRuleLine."EL Code");
-                // SourceDim.SetRange("EL Line No.", EliminationRuleLine."EL Line No.");
-                // SourceDim.SetRange("Dimension Code", ConsoSetup."NWV IC Partner Code");
-                // IF SourceDim.FindFirst() then begin
-                //     BuildSourceAccountList(EliminationRuleLine, TempGLAccount);
-                //     if TempGLAccount.FindSet() then
-                //         repeat
-                //             EliminationRuleLine."Source Account" := TempGLAccount."No.";
-                //             SourceDimSetID := GetSourceDimSetID(EliminationRuleLine);
-                //             AmountToEliminate := CalculateAmountBySourceDimensions(EliminationRuleLine, PeriodStartDate, PostingDate, SourceDimSetID);
-                //             AmountToEliminate := ApplyPostingSign(EliminationRuleLine, AmountToEliminate);
-                //             if AmountToEliminate <> 0 then
-                //                 ListOfEliEntryNo.Add(InsertEliminationEntry(CurrentRule, EliminationRuleLine, AmountToEliminate, 0, GetSingleBusinessUnitCode(), PostingDate, SourceDim."Dimension Value Code", false));
-                //         until TempGLAccount.Next() = 0;
-                // end
 
-                //backup +
                 SourceDim.Reset();
                 SourceDim.SetRange("EL Code", EliminationRuleLine."EL Code");
                 SourceDim.SetRange("EL Line No.", EliminationRuleLine."EL Line No.");
@@ -219,9 +202,22 @@ report 77000 "NWV Calculate Elimination"
                         until TempGLAccount.Next() = 0;
                 end;
             until EliminationRuleLine.Next() = 0;
-        //Xử lý change dimension value
+        // Calculate and update Group Total by EL Code, EL Line No., Dimension 1 Code, Dimension 2 Code.
+        Foreach EntryNo in ListOfEliEntryNo do begin
+            EliminationEntry.Get(EntryNo);
+            EliminationEntry.Validate("Group Total",
+                CaclGroupTotalAmount(
+                    EliminationEntry."Elimination Code",
+                    EliminationEntry."Elimination Line No.",
+                    EliminationEntry."Dimension 1 Code",
+                    EliminationEntry."Dimension 2 Code"));
+            EliminationEntry.Modify();
+        end;
+        //Xử lý change dimension value lần 1
         Foreach EntryNo in ListOfEliEntryNo do Begin
             EliminationEntry.Get(EntryNo);
+            Clear(OrgDimCode1);
+            Clear(OrgDimCode2);
             if EliminationEntry."Matching Pair Line No." <> 0 then begin
                 OrgDimCode1 := EliminationEntry."Dimension 1 Code";
                 OrgDimCode2 := EliminationEntry."Dimension 2 Code";
@@ -231,81 +227,138 @@ report 77000 "NWV Calculate Elimination"
             end;
             // Found swapped counterpart entry.            
         end;
-        //Xử lý change dimension value +        
-        // Xử lý cặp parent - bu(cty mẹ, công ty thành viên)
-        Foreach EntryNo in ListOfEliEntryNo do Begin
-            AdditionalEntryNo := 0;
+        // Update Group Match Total = minimum Group Total by Elimination Code.
+        Foreach EntryNo in ListOfEliEntryNo do begin
             EliminationEntry.Get(EntryNo);
             EliminationEntry2.Reset();
-            EliminationEntry2.SetRange("Posting Date", EliminationEntry."Posting Date");
+            Clear(GroupMatchTotal);
+            GroupMatchTotal := GetMinGroupTotalByElCode(EliminationEntry."Elimination Code", EliminationEntry."Dimension 1 Code", EliminationEntry."Dimension 2 Code");
+            if EliminationEntry."Matching Pair Line No." <> 0 then begin
+                EliminationEntry2.SetRange("Elimination Code", EliminationEntry."Elimination Code");
+                EliminationEntry2.SetRange("Elimination Line No.", EliminationEntry."Matching Pair Line No.");
+                EliminationEntry2.SetRange("Dimension 1 Code", EliminationEntry."Dimension 1 Code");
+                EliminationEntry2.SetRange("Dimension 2 Code", EliminationEntry."Dimension 2 Code");
+                if EliminationEntry2.IsEmpty then
+                    GroupMatchTotal := 0;
+            end;
+            EliminationEntry.Validate("Group Match Total", GroupMatchTotal);
+            EliminationEntry.Modify();
+        end;
+        //
+        //Xử lý change dimension value lần 2
+        Foreach EntryNo in ListOfEliEntryNo do Begin
+            EliminationEntry.Get(EntryNo);
+            Clear(OrgDimCode1);
+            Clear(OrgDimCode2);
+            if EliminationEntry."Matching Pair Line No." <> 0 then begin
+                OrgDimCode1 := EliminationEntry."Dimension 1 Code";
+                OrgDimCode2 := EliminationEntry."Dimension 2 Code";
+                EliminationEntry."Dimension 1 Code" := OrgDimCode2;
+                EliminationEntry."Dimension 2 Code" := OrgDimCode1;
+                EliminationEntry.Modify();
+            end;
+            // Found swapped counterpart entry.            
+        end;
+        Foreach EntryNo in ListOfEliEntryNo do begin
+            EliminationEntry2.Reset();
+            EliminationEntry.Get(EntryNo);
             EliminationEntry2.SetRange("Elimination Code", EliminationEntry."Elimination Code");
-            EliminationEntry2.SetRange("Matching Pair Line No.", EliminationEntry."Elimination Line No.");
+            EliminationEntry2.SetRange("Entry No.", EliminationEntry."Entry No." - 1);
             EliminationEntry2.SetRange("Dimension 1 Code", EliminationEntry."Dimension 1 Code");
             EliminationEntry2.SetRange("Dimension 2 Code", EliminationEntry."Dimension 2 Code");
-            if (EliminationEntry2.FindFirst()) Then Begin
-                IF ABS(EliminationEntry."EL Calculated Amount") > ABS(EliminationEntry2."EL Calculated Amount") then Begin
-                    AdditionalEntryNo := InsertEliminationEntry(CurrentRule, EliminationRuleLine,
-                                EliminationEntry."EL Calculated Amount" + EliminationEntry2."EL Calculated Amount",
+            if EliminationEntry2.FindSet() then
+                EliminationEntry.Validate("Group Match Rem. Amt.", EliminationEntry2."Group Match Rem. Amt." - EliminationEntry2."Match Amount")
+            else
+                EliminationEntry.Validate("Group Match Rem. Amt.", EliminationEntry."Group Match Total");
+
+            if ABS(EliminationEntry."Group Match Rem. Amt.") < ABS(EliminationEntry."Orginal Amount") then
+                EliminationEntry.Validate("Match Amount", ABS(EliminationEntry."Group Match Rem. Amt."))
+            else
+                EliminationEntry.Validate("Match Amount", ABS(EliminationEntry."Orginal Amount"));
+
+            EliminationEntry.Validate("Residual Amount", ABS(EliminationEntry."Orginal Amount") - EliminationEntry."Match Amount");
+            EliminationEntry.Modify();
+            //Insert Line Difference Match Amount
+            Clear(AdditionalEntryNo);
+            if (EliminationEntry."Residual Amount" <> 0) and (EliminationEntry."Match Amount" <> 0) then begin
+                AdditionalEntryNo := InsertEliminationEntry(CurrentRule, EliminationRuleLine,
+                                EliminationEntry."Residual Amount",
                                 EliminationEntry."Dimension Set ID", GetSingleBusinessUnitCode(), PostingDate,
                                 SourceDim."Dimension Value Code", true, EliminationEntry."G/L Account", EliminationEntry);
-                    // if EliminationRuleLine."Posting Sign" = EliminationRuleLine."Posting Sign"::"Reverse Sign" then begin
-                    //     EliminationEntry.Validate("EL Calculated Amount", EliminationEntry2."EL Calculated Amount" * -1);
-                    //     EliminationEntry.Validate("EL Calculated Amount (LCY)", EliminationEntry2."EL Calculated Amount" * -1);
-                    // end
-                    // else begin
-                    EliminationEntry.Validate("EL Calculated Amount", EliminationEntry2."EL Calculated Amount" * -1);
-                    EliminationEntry.Validate("EL Calculated Amount (LCY)", EliminationEntry2."EL Calculated Amount" * -1);
-                    // end;
-
-                    EliminationEntry.Modify(true);
-                    //Update lại Dimension value gốc
-                    if EliminationEntry2."Dimension Set ID" <> 0 then begin
-                        DimMgt.UpdateGlobalDimFromDimSetID(EliminationEntry2."Dimension Set ID", GlobalDimension1Code, GlobalDimension2Code);
-                        EliminationEntry2.Validate("Dimension 1 Code", GlobalDimension1Code);
-                        EliminationEntry2.Validate("Dimension 2 Code", GlobalDimension2Code);
-                        EliminationEntry2.Modify();
-                    end;
-                    //Update lại Dimension value gốc +
-                End
-            End
-            else begin//Bút toán không tìm thấy đối ứng, thì coi như là Difference account
-                      // if EliminationEntry."Matching Pair Line No." = 0 then begin
-                EliminationEntry."Is Diff. Amount" := true;
-                EliminationEntry.Modify();
-                // end
             end;
+            //Insert Line Difference Match Amount +
+
+            //Calculated Amount
+            EliminationEntry.Get(EntryNo);
+            if EliminationEntry."Match Amount" <> 0 then begin
+                EliminationEntry.Validate("EL Calculated Amount",
+                    ApplyPostingSign(EliminationRuleLine, (ABS(EliminationEntry."Orginal Amount") / EliminationEntry."Orginal Amount") * EliminationEntry."Match Amount"));
+            end
+            else begin
+                EliminationEntry.Validate("EL Calculated Amount",
+                    ApplyPostingSign(EliminationRuleLine, (ABS(EliminationEntry."Orginal Amount") / EliminationEntry."Orginal Amount") * EliminationEntry."Residual Amount"));
+            end;
+            EliminationEntry.Validate("EL Calculated Amount (LCY)", EliminationEntry."EL Calculated Amount");
+            EliminationEntry.Modify();
+            //Calculated Amount +
+
             InsertGenJournalLine(CurrentRule, EliminationRuleLine, EliminationEntry);
             IF AdditionalEntryNo <> 0 then Begin
                 EliminationEntry2.Get(AdditionalEntryNo);
                 InsertGenJournalLine(CurrentRule, EliminationRuleLine, EliminationEntry2);
             End;
-        End
-        // else if EliminationEntry."Matching Pair Line No." <> 0 then Begin
-        //     EliminationEntry2.Reset();
-        // EliminationEntry2.SetRange("Posting Date", EliminationEntry."Posting Date");
-        // EliminationEntry2.SetRange("Elimination Code", EliminationEntry."Elimination Code");
-        // EliminationEntry2.SetRange("Elimination Line No.", EliminationEntry."Matching Pair Line No.");
-        // if EliminationEntry2.FindFirst() then Begin
-        //     IF ABS(EliminationEntry."EL Calculated Amount") > ABS(EliminationEntry2."EL Calculated Amount") then Begin
-        //         SourceDim.Reset();
-        //         SourceDim.SetRange("EL Code", EliminationEntry."Elimination Code");
-        //         SourceDim.SetRange("EL Line No.", EliminationEntry."Elimination Line No.");
-        //         SourceDim.SetRange("Dimension Code", ConsoSetup."NWV IC Partner Code");
-        //         IF SourceDim.FindFirst() then Begin
-        //             AdditionalEntryNo := InsertEliminationEntry(CurrentRule, EliminationRuleLine, EliminationEntry."EL Calculated Amount" + EliminationEntry2."EL Calculated Amount",
-        //             0, GetSingleBusinessUnitCode(), PostingDate, SourceDim."Dimension Value Code", false, '');
-        //             EliminationEntry.Validate("EL Calculated Amount", EliminationEntry2."EL Calculated Amount" * -1);
-        //             EliminationEntry.Modify(true);
-        //         end;
-        //     End;
-        //     // End;
-        // End;
+        end;
+        //Xử lý change dimension value +      
 
-        // InsertGenJournalLine(CurrentRule, EliminationRuleLine, EliminationEntry);
-        // IF AdditionalEntryNo <> 0 then Begin
-        //     EliminationEntry2.Get(AdditionalEntryNo);
-        //     InsertGenJournalLine(CurrentRule, EliminationRuleLine, EliminationEntry2);
-        // End;
+        // Xử lý cặp parent - bu(cty mẹ, công ty thành viên)
+        // Foreach EntryNo in ListOfEliEntryNo do Begin
+        //     AdditionalEntryNo := 0;
+        //     EliminationEntry.Get(EntryNo);
+        //     EliminationEntry2.Reset();
+        //     EliminationEntry2.SetRange("Posting Date", EliminationEntry."Posting Date");
+        //     EliminationEntry2.SetRange("Elimination Code", EliminationEntry."Elimination Code");
+        //     EliminationEntry2.SetRange("Matching Pair Line No.", EliminationEntry."Elimination Line No.");
+        //     EliminationEntry2.SetRange("Dimension 1 Code", EliminationEntry."Dimension 1 Code");
+        //     EliminationEntry2.SetRange("Dimension 2 Code", EliminationEntry."Dimension 2 Code");
+        //     if (EliminationEntry2.FindFirst()) Then Begin
+        //         IF ABS(EliminationEntry."EL Calculated Amount") > ABS(EliminationEntry2."EL Calculated Amount") then Begin
+        //             AdditionalEntryNo := InsertEliminationEntry(CurrentRule, EliminationRuleLine,
+        //                         EliminationEntry."EL Calculated Amount" + EliminationEntry2."EL Calculated Amount",
+        //                         EliminationEntry."Dimension Set ID", GetSingleBusinessUnitCode(), PostingDate,
+        //                         SourceDim."Dimension Value Code", true, EliminationEntry."G/L Account", EliminationEntry);
+        //             // if EliminationRuleLine."Posting Sign" = EliminationRuleLine."Posting Sign"::"Reverse Sign" then begin
+        //             //     EliminationEntry.Validate("EL Calculated Amount", EliminationEntry2."EL Calculated Amount" * -1);
+        //             //     EliminationEntry.Validate("EL Calculated Amount (LCY)", EliminationEntry2."EL Calculated Amount" * -1);
+        //             // end
+        //             // else begin
+        //             EliminationEntry.Validate("EL Calculated Amount", EliminationEntry2."EL Calculated Amount" * -1);
+        //             EliminationEntry.Validate("EL Calculated Amount (LCY)", EliminationEntry2."EL Calculated Amount" * -1);
+        //             // end;
+
+        //             EliminationEntry.Modify(true);
+        //             //Update lại Dimension value gốc
+        //             if EliminationEntry2."Dimension Set ID" <> 0 then begin
+        //                 DimMgt.UpdateGlobalDimFromDimSetID(EliminationEntry2."Dimension Set ID", GlobalDimension1Code, GlobalDimension2Code);
+        //                 EliminationEntry2.Validate("Dimension 1 Code", GlobalDimension1Code);
+        //                 EliminationEntry2.Validate("Dimension 2 Code", GlobalDimension2Code);
+        //                 EliminationEntry2.Modify();
+        //             end;
+        //             //Update lại Dimension value gốc +
+        //         End
+        //     End
+        //     else begin//Bút toán không tìm thấy đối ứng, thì coi như là Difference account
+        //               // if EliminationEntry."Matching Pair Line No." = 0 then begin
+        //         EliminationEntry."Is Diff. Amount" := true;
+        //         EliminationEntry.Modify();
+        //         // end
+        //     end;
+        //     InsertGenJournalLine(CurrentRule, EliminationRuleLine, EliminationEntry);
+        //     IF AdditionalEntryNo <> 0 then Begin
+        //         EliminationEntry2.Get(AdditionalEntryNo);
+        //         InsertGenJournalLine(CurrentRule, EliminationRuleLine, EliminationEntry2);
+        //     End;
+        // End
+
     end;
 
     local procedure PrepareRuleForRun(CurrentRule: Record "NWV Elimination Rule"): Boolean
@@ -528,7 +581,8 @@ report 77000 "NWV Calculate Elimination"
         exit(TotalAmount);
     end;
 
-    local procedure CalculateAmountBySourceDimensionsID(EliminationRuleLine: Record "NWV Elimination Rule Line"; FromDate: Date; ToDate: Date; SourceDimSetID: Integer; SourceAccount: code[20]): Decimal
+    local procedure CalculateAmountBySourceDimensionsID(EliminationRuleLine: Record "NWV Elimination Rule Line"; FromDate: Date; ToDate: Date;
+        DimensionSetID: Integer; SourceAccount: code[20]): Decimal
     var
         GLEntry: Record "G/L Entry";
         TotalAmount: Decimal;
@@ -540,8 +594,8 @@ report 77000 "NWV Calculate Elimination"
         // GLEntry.SetFilter("G/L Account No.", EliminationRuleLine."Source Account");
         GLEntry.SetFilter("G/L Account No.", SourceAccount);
         GLEntry.SetRange("Posting Date", FromDate, ToDate);
-        if SourceDimSetID <> 0 then
-            GLEntry.SetRange("Dimension Set ID", SourceDimSetID);
+        if DimensionSetID <> 0 then
+            GLEntry.SetRange("Dimension Set ID", DimensionSetID);
         if BusinessUnitFilter <> '' then
             GLEntry.SetFilter("Business Unit Code", BusinessUnitFilter);
 
@@ -598,6 +652,19 @@ report 77000 "NWV Calculate Elimination"
         exit(false);
     end;
 
+    local procedure GetDimSetIDsForFilter(var DimensionMgt: Codeunit DimensionManagement)
+    begin
+        TempDimensionSetIDFilterLine.Reset();
+        TempDimensionSetIDFilterLine.SetRange(Code, '');
+        TempDimensionSetIDFilterLine.SetRange("Line No.", 1);
+        if TempDimensionSetIDFilterLine.FindSet() then
+            repeat
+                DimensionMgt.GetDimSetIDsForFilter(TempDimensionSetIDFilterLine."Dimension Code",
+                  TempDimensionSetIDFilterLine.GetDimensionValueFilter(
+                    TempDimensionSetIDFilterLine.Code, TempDimensionSetIDFilterLine."Dimension Code"));
+            until TempDimensionSetIDFilterLine.Next() = 0;
+    end;
+
     local procedure GetSourceDimSetID_GLAccountList(EliminationRuleLine: Record "NWV Elimination Rule Line"; var TempGLAccount: Record "NWV GL Account Temp" temporary)
     var
         SourceDim: Record "NWV Elim Source Dim";
@@ -607,39 +674,35 @@ report 77000 "NWV Calculate Elimination"
         lRec_DimValue: Record "Dimension Value";
         GLAccount: Record "G/L Account";
         DimSetIDFilter: TextBuilder;
+        DimSetIDFilterPage: Page "Dimension Set ID Filter";
+        DimFilter: Text;
+        DimensionMgt: Codeunit DimensionManagement;
+        DimFilterList: List of [Integer];
+        DimIDFilter: Integer;
+
     begin
+        TempDimensionSetIDFilterLine.DeleteAll();
         SourceDim.SetRange("EL Code", EliminationRuleLine."EL Code");
         SourceDim.SetRange("EL Line No.", EliminationRuleLine."EL Line No.");
         if not SourceDim.FindSet() then
             exit;
+        DimSetIDFilterPage.SetTempDimensionSetIDFilterLine(TempDimensionSetIDFilterLine);
         repeat
-            if SourceDim."Dimension Value Filter" <> '' then begin
-                DimSetEntry.Reset();
-                DimSetEntry.SetCurrentKey("Dimension Code", "Dimension Value Code");
-                DimSetEntry.SetRange("Dimension Code", SourceDim."Dimension Code");
-                DimSetEntry.SetFilter("Dimension Value Code", SourceDim."Dimension Value Filter");
-                if DimSetEntry.FindSet() then
-                    repeat
-                        if not DimSetEntryTemp.Get(DimSetEntry."Dimension Set ID", DimSetEntry."Dimension Code") then begin
-                            DimSetEntryTemp.Init();
-                            DimSetEntryTemp."Dimension Set ID" := DimSetEntry."Dimension Set ID";
-                            DimSetEntryTemp."Dimension Code" := DimSetEntry."Dimension Code";
-                            DimSetEntryTemp."Dimension Value Code" := DimSetEntry."Dimension Value Code";
-                            DimSetEntryTemp.Insert();
-                        end;
-                    until DimSetEntry.Next() = 0;
-            end;
+            TempDimensionSetIDFilterLine.Code := '';
+            TempDimensionSetIDFilterLine."Dimension Code" := SourceDim."Dimension Code"; //Dim Code
+            TempDimensionSetIDFilterLine.SetDimensionValueFilter(SourceDim."Dimension Value Filter");
         until SourceDim.Next() = 0;
 
-        Clear(DimSetIDFilter);
-        DimSetEntryTemp.Reset();
-        // if DimSetEntryTemp.FindSet() then
-        //     repeat
-        //         if DimSetIDFilter.Length() > 0 then
-        //             DimSetIDFilter.Append('|');
-        //         DimSetIDFilter.Append(Format(DimSetEntryTemp."Dimension Set ID"));
-        //     until DimSetEntryTemp.Next() = 0;
+        DimSetIDFilterPage.GetTempDimensionSetIDFilterLine(TempDimensionSetIDFilterLine);
+        TempDimensionSetIDFilterLine.Reset();
+        if not TempDimensionSetIDFilterLine.IsEmpty() then begin
+            GetDimSetIDsForFilter(DimensionMgt);
+            DimFilter := DimensionMgt.GetDimSetFilter();
+            if DimFilter = '' then
+                DimFilter := '0&<>0';
+        end;
 
+        BuildDimFilterList(DimFilter, DimFilterList);
         TempGLAccount.Reset();
         TempGLAccount.DeleteAll();
         if EliminationRuleLine."Source Account" <> '' then begin
@@ -647,21 +710,39 @@ report 77000 "NWV Calculate Elimination"
             GLAccount.SetFilter("No.", EliminationRuleLine."Source Account");
             if GLAccount.FindSet() then
                 repeat
-                    DimSetEntryTemp.reset;
-                    if DimSetEntryTemp.FindSet() then
-                        repeat
-                            TempGLAccount.Init();
-                            TempGLAccount."No." := GLAccount."No.";
-                            TempGLAccount."Dimension Set ID" := DimSetEntryTemp."Dimension Set ID";
-                            TempGLAccount.Insert();
-                        until DimSetEntryTemp.Next() = 0;
+                    foreach DimIDFilter in DimFilterList do begin
+                        TempGLAccount.Init();
+                        TempGLAccount."No." := GLAccount."No.";
+                        TempGLAccount."Dimension Set ID" := DimIDFilter;
+                        if not TempGLAccount.Insert() then;
+                    end;
                 until GLAccount.Next() = 0;
         end;
-        // if TempGLAccount.IsEmpty() then begin
-        //     TempGLAccount.Init();
-        //     TempGLAccount."No." := EliminationRuleLine."Source Account";
-        //     TempGLAccount.Insert();
-        // end;
+    end;
+
+    local procedure BuildDimFilterList(DimFilter: Text; var DimFilterList: List of [Integer])
+    var
+        RemainingFilter: Text;
+        CurrentFilter: Text;
+        SeparatorPos: Integer;
+        DimSetID: Integer;
+    begin
+        Clear(DimFilterList);
+        RemainingFilter := DimFilter;
+
+        while RemainingFilter <> '' do begin
+            SeparatorPos := StrPos(RemainingFilter, '|');
+            if SeparatorPos = 0 then begin
+                CurrentFilter := RemainingFilter;
+                RemainingFilter := '';
+            end else begin
+                CurrentFilter := CopyStr(RemainingFilter, 1, SeparatorPos - 1);
+                RemainingFilter := CopyStr(RemainingFilter, SeparatorPos + 1);
+            end;
+
+            if (CurrentFilter <> '') and Evaluate(DimSetID, CurrentFilter) then
+                DimFilterList.Add(DimSetID);
+        end;
     end;
 
     local procedure MatchSourceDimensions(ElCode: Code[20]; ElLineNo: Integer; DimensionSetID: Integer): Boolean
@@ -888,18 +969,23 @@ report 77000 "NWV Calculate Elimination"
             EliminationEntry.Validate("G/L Account", EliminationRuleLine."Destination Account");
         EliminationEntry.Validate("Currency Code", EliminationRuleLine."Currency Code");
         EliminationEntry.Validate("IC Partner Code", ICPartnerCode);
+        // if pIsDiffAmt then begin
+
+        // EliminationEntry.Validate("Elimination Line No.", pSourceElEntry."Elimination Line No.");
+        // end;
+
         if pIsDiffAmt then begin
-            EliminationEntry.Validate("Orginal Amount", pSourceElEntry."EL Calculated Amount");
+            EliminationEntry."Source Entry No." := pSourceElEntry."Entry No.";
+            EliminationEntry.Validate("Matching Pair Line No.", pSourceElEntry."Matching Pair Line No.");
             EliminationEntry.Validate("Elimination Line No.", pSourceElEntry."Elimination Line No.");
+            EliminationEntry.Validate("Residual Amount", CalculatedAmount);
+            EliminationEntry.Validate("EL Calculated Amount",
+                  ApplyPostingSign(EliminationRuleLine, (ABS(pSourceElEntry."Orginal Amount") / pSourceElEntry."Orginal Amount") * EliminationEntry."Residual Amount"));
+            EliminationEntry.Validate("EL Calculated Amount (LCY)", EliminationEntry."EL Calculated Amount");
+        end else begin
+            EliminationEntry.Validate("Matching Pair Line No.", EliminationRuleLine."Matching Pair Line No.");
+            EliminationEntry.Validate("Orginal Amount", CalculatedAmount);
         end;
-        //Revese Sign
-        if (EliminationRuleLine."Posting Sign" = EliminationRuleLine."Posting Sign"::"Reverse Sign")
-            and (pIsDiffAmt = false) then
-            CalculatedAmount := CalculatedAmount * -1;
-        //Revese Sign +
-        EliminationEntry.Validate("EL Calculated Amount", CalculatedAmount);
-        EliminationEntry.Validate("Matching Pair Line No.", EliminationRuleLine."Matching Pair Line No.");
-        EliminationEntry.Validate("EL Calculated Amount (LCY)", CalculatedAmount);
         EliminationEntry.Validate("Is Diff. Amount", pIsDiffAmt);
         IF EliminationRuleLine."Dimension Specification" = EliminationRuleLine."Dimension Specification"::Source then Begin
             EliminationEntry.Validate("Dimension Set ID", DimensionSetID);
@@ -980,13 +1066,12 @@ report 77000 "NWV Calculate Elimination"
         GenJournalLine."NWV EL Calc. Amount LCY" := EliminationEntry."EL Calculated Amount (LCY)";
         GenJournalLine."NWV EL Source Code" := EliminationRule."Source Code";
 
-        if EliminationEntry."Is Diff. Amount" then begin
+        if EliminationEntry."Match Amount" = 0 then begin
             lRec_ConsSetup.Get();
             if lRec_ConsSetup."NWV Elimination Diff." = lRec_ConsSetup."NWV Elimination Diff."::"Post to Account" then begin
                 lRec_ConsSetup.TestField("NWV Diff. GL Account");
                 GenJournalLine.Validate("Bal. Account No.", lRec_ConsSetup."NWV Diff. GL Account");
-                if EliminationEntry."Dimension Set ID" <> 0 then
-                    GenJournalLine.Validate("Dimension Set ID", EliminationEntry."Dimension Set ID");
+                GenJournalLine.Validate("Dimension Set ID", EliminationEntry."Dimension Set ID");
             end;
         end;
 
@@ -1103,9 +1188,50 @@ report 77000 "NWV Calculate Elimination"
         exit(Amount);
     end;
 
+    local procedure CaclGroupTotalAmount(ElCode: Code[20]; ElLineNo: Integer; pDim1: Code[20]; pDim2: Code[20]): Decimal
+    var
+        EliminationEntry: Record "NWV Elimination Entry";
+        lTotalAmount: Decimal;
+    begin
+        EliminationEntry.Reset();
+        EliminationEntry.SetRange("Elimination Code", ElCode);
+        EliminationEntry.SetRange("Elimination Line No.", ElLineNo);
+        EliminationEntry.SetRange("Dimension 1 Code", pDim1);
+        EliminationEntry.SetRange("Dimension 2 Code", pDim2);
+        EliminationEntry.SetLoadFields("Orginal Amount");
+        if EliminationEntry.FindSet(false) then
+            repeat
+                lTotalAmount += Abs(EliminationEntry."Orginal Amount");
+            until EliminationEntry.Next() = 0;
+
+        exit(lTotalAmount);
+    end;
+
+    local procedure GetMinGroupTotalByElCode(ElCode: Code[20]; pDimCode1: Code[20]; pDimCode2: Code[20]): Decimal
+    var
+        EliminationEntry: Record "NWV Elimination Entry";
+        MinGroupTotal: Decimal;
+    begin
+        EliminationEntry.Reset();
+        EliminationEntry.SetRange("Elimination Code", ElCode);
+        EliminationEntry.SetRange("Dimension 1 Code", pDimCode1);
+        EliminationEntry.SetRange("Dimension 2 Code", pDimCode2);
+        EliminationEntry.SetLoadFields("Group Total");
+        if not EliminationEntry.FindSet(false) then
+            exit(0);
+
+        MinGroupTotal := EliminationEntry."Group Total";
+        repeat
+            if EliminationEntry."Group Total" < MinGroupTotal then
+                MinGroupTotal := EliminationEntry."Group Total";
+        until EliminationEntry.Next() = 0;
+
+        exit(MinGroupTotal);
+    end;
 
 
     var
         ConsoSetup: Record "NWV Consolidate Setup";
         TempNo: Integer;
+        TempDimensionSetIDFilterLine: Record "Dimension Set ID Filter Line" temporary;
 }

@@ -123,27 +123,47 @@ page 77007 "NWV Elimination Entry"
                 {
                     ApplicationArea = All;
                 }
-                field("Dimension 3 Code"; Rec."Dimension 3 Code")
+                // field("Dimension 3 Code"; Rec."Dimension 3 Code")
+                // {
+                //     ApplicationArea = All;
+                // }
+                // field("Dimension 4 Code"; Rec."Dimension 4 Code")
+                // {
+                //     ApplicationArea = All;
+                // }
+                // field("Dimension 5 Code"; Rec."Dimension 5 Code")
+                // {
+                //     ApplicationArea = All;
+                // }
+                // field("Dimension 6 Code"; Rec."Dimension 6 Code")
+                // {
+                //     ApplicationArea = All;
+                // }
+                // field("Dimension 7 Code"; Rec."Dimension 7 Code")
+                // {
+                //     ApplicationArea = All;
+                // }
+                // field("Dimension 8 Code"; Rec."Dimension 8 Code")
+                // {
+                //     ApplicationArea = All;
+                // }
+                field("Group Total"; Rec."Group Total")
                 {
                     ApplicationArea = All;
                 }
-                field("Dimension 4 Code"; Rec."Dimension 4 Code")
+                field("Group Match Total"; Rec."Group Match Total")
                 {
                     ApplicationArea = All;
                 }
-                field("Dimension 5 Code"; Rec."Dimension 5 Code")
+                field("Group Match Rem. Amt."; Rec."Group Match Rem. Amt.")
                 {
                     ApplicationArea = All;
                 }
-                field("Dimension 6 Code"; Rec."Dimension 6 Code")
+                field("Match Amount"; Rec."Match Amount")
                 {
                     ApplicationArea = All;
                 }
-                field("Dimension 7 Code"; Rec."Dimension 7 Code")
-                {
-                    ApplicationArea = All;
-                }
-                field("Dimension 8 Code"; Rec."Dimension 8 Code")
+                field("Residual Amount"; Rec."Residual Amount")
                 {
                     ApplicationArea = All;
                 }

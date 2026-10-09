@@ -195,6 +195,35 @@ table 77009 "NWV Elimination Entry"
             Caption = 'Original Amount';
             DataClassification = CustomerContent;
         }
+        field(40; "Group Total"; Decimal)
+        {
+            Caption = 'Group Total Amt.';
+            DataClassification = CustomerContent;
+        }
+        field(41; "Group Match Total"; Decimal)
+        {
+            Caption = 'Group Match Total Amt.';
+            DataClassification = CustomerContent;
+        }
+        field(42; "Group Match Rem. Amt."; Decimal)
+        {
+            Caption = 'Group Match Rem. Amt.';
+            DataClassification = CustomerContent;
+        }
+        field(43; "Residual Amount"; Decimal)
+        {
+            Caption = 'Residual Amount';
+            DataClassification = CustomerContent;
+        }
+        field(44; "Match Amount"; Decimal)
+        {
+            Caption = 'Match Amount';
+            DataClassification = CustomerContent;
+        }
+        field(45; "Source Entry No."; Integer)
+        {
+            DataClassification = CustomerContent;
+        }
     }
 
     keys
