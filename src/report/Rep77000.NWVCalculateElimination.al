@@ -15,7 +15,10 @@ report 77000 "NWV Calculate Elimination"
                     CurrReport.Skip();
 
                 if "NWV Elimination Rule".UPI then
-                    RunCalculationUPI("NWV Elimination Rule")
+                    if ConsoSetup."NWV UPI Calculation" = ConsoSetup."NWV UPI Calculation"::Item then
+                        RunCalculationUPI("NWV Elimination Rule")
+                    else
+                        RunCalculationUPINotItem("NWV Elimination Rule")
                 else
                     RunCalculationWOUPI("NWV Elimination Rule");
             end;
@@ -98,10 +101,12 @@ report 77000 "NWV Calculate Elimination"
         PeriodStartDate: Date;
         AmountToEliminate: Decimal;
         EntryNo: Integer;
-
+        lRec_ConsSetup: Record "NWV Consolidate Setup";
     begin
         // PeriodStartDate := GetPeriodStartDate(PostingDate, CurrentRule."Calculation Period");
         PeriodStartDate := ValidateDate(PostingDate, CurrentRule."Calculation Period");
+        lRec_ConsSetup.Get();
+
         InsertUPIValuation(PeriodStartDate, PostingDate);
 
 
@@ -152,8 +157,84 @@ report 77000 "NWV Calculate Elimination"
                         end
                     until EliminationRuleLine.Next() = 0;
             until DataTemp.Next() = 0;
+    end;
 
+    local procedure RunCalculationUPINotItem(CurrentRule: Record "NWV Elimination Rule")
+    var
+        EliminationRuleLine: Record "NWV Elimination Rule Line";
+        ICInventoryValuationUPI: Record "NWV IC Inv. Valuation UPI";
+        EliminationEntry: Record "NWV Elimination Entry";
+        DataTemp: Record "NWV Temp Table" Temporary;
+        PeriodStartDate: Date;
+        AmountToEliminate: Decimal;
+        EntryNo: Integer;
+        lRec_ConsSetup: Record "NWV Consolidate Setup";
+        SourceDim: Record "NWV Elim Source Dim";
+    begin
+        PeriodStartDate := ValidateDate(PostingDate, CurrentRule."Calculation Period");
+        EliminationRuleLine.SetRange("EL Code", CurrentRule.Code);
+        if EliminationRuleLine.FindSet() then
+            repeat
+                DataTemp.DeleteAll();
+                ICInventoryValuationUPI.SetFilter("Posting Date", '%1..%2', PeriodStartDate, PostingDate);
+                ICInventoryValuationUPI.SetFilter("Consol-Inventory G/L Account", EliminationRuleLine."Source Account");
+                SourceDim.SetRange("EL Code", EliminationRuleLine."EL Code");
+                SourceDim.SetRange("EL Line No.", EliminationRuleLine."EL Line No.");
+                if SourceDim.FindSet() then
+                    repeat
+                        if SourceDim."Dimension Code" = 'ENTITY' then
+                            ICInventoryValuationUPI.SetFilter(Entity, SourceDim."Dimension Value Filter");
+                        if SourceDim."Dimension Code" = 'IG-PARTNER' then
+                            ICInventoryValuationUPI.SetFilter("IC Partner Code", SourceDim."Dimension Value Filter");
+                    until SourceDim.Next() = 0;
 
+                IF ICInventoryValuationUPI.FindSet()
+                Then
+                    Repeat
+                        if EliminationRuleLine."Account Specification" = EliminationRuleLine."Account Specification"::Source then
+                            DataTemp.SetRange(Code_1, ICInventoryValuationUPI."Consol-Inventory G/L Account")
+                        else
+                            DataTemp.SetRange(Code_1, EliminationRuleLine."Destination Account");
+                        dataTemp.SetRange(Code_2, ICInventoryValuationUPI."IC Partner Code");
+                        dataTemp.SetRange(Code_3, ICInventoryValuationUPI.Entity);
+                        // dataTemp.SetRange(Date_1, ICInventoryValuationUPI."Posting Date");
+                        if not DataTemp.FindFirst() then begin
+                            DataTemp.Init();
+                            TempNo += 1;
+                            DataTemp."No." := TempNo;
+                            if EliminationRuleLine."Account Specification" = EliminationRuleLine."Account Specification"::Source then
+                                dataTemp.Code_1 := ICInventoryValuationUPI."Consol-Inventory G/L Account"
+                            else
+                                dataTemp.Code_1 := EliminationRuleLine."Destination Account";
+                            dataTemp.Code_2 := ICInventoryValuationUPI."IC Partner Code";
+                            dataTemp.Code_3 := ICInventoryValuationUPI.Entity;
+                            dataTemp.Date_1 := PostingDate; //Ngày chạy consol
+                            dataTemp.Decimal_1 := ICInventoryValuationUPI."UPI Amount";
+                            DataTemp.Insert();
+                        end else begin
+                            DataTemp.Decimal_1 += ICInventoryValuationUPI."UPI Amount";
+                            DataTemp.Modify();
+                        end;
+                    Until ICInventoryValuationUPI.Next() = 0;
+
+                DataTemp.Reset();
+                if DataTemp.FindSet() then
+                    repeat
+                        AmountToEliminate := DataTemp.Decimal_1;
+                        EntryNo := InsertEliminationEntryFromUPI(CurrentRule, EliminationRuleLine, AmountToEliminate, 0,
+                             CopyStr(DataTemp.Code_3, 1, 20), DataTemp.Date_1, CopyStr(DataTemp.Code_2, 1, 20),
+                             false, dataTemp.Code_1, EliminationEntry);
+                        EliminationEntry.Get(EntryNo);
+                        InsertGenJournalLine(CurrentRule, EliminationRuleLine, EliminationEntry);
+                        //Reverse
+                        EntryNo := InsertEliminationEntryFromUPI(CurrentRule, EliminationRuleLine, AmountToEliminate * -1, 0,
+                             CopyStr(DataTemp.Code_3, 1, 20), calcDate('<+1D>', DataTemp.Date_1), CopyStr(DataTemp.Code_2, 1, 20),
+                             true, dataTemp.Code_1, EliminationEntry);
+                        //Reverse +
+                        EliminationEntry.Get(EntryNo);
+                        InsertGenJournalLine(CurrentRule, EliminationRuleLine, EliminationEntry);
+                    until DataTemp.Next() = 0;
+            until EliminationRuleLine.Next() = 0;
     end;
 
     local procedure RunCalculationWOUPI(CurrentRule: Record "NWV Elimination Rule")
@@ -241,6 +322,14 @@ report 77000 "NWV Calculate Elimination"
                 if EliminationEntry2.IsEmpty then
                     GroupMatchTotal := 0;
             end;
+            EliminationEntry2.Reset();
+            EliminationEntry2.SetRange("Elimination Code", EliminationEntry."Elimination Code");
+            EliminationEntry2.SetRange("Matching Pair Line No.", EliminationEntry."Elimination Line No.");
+            EliminationEntry2.SetRange("Dimension 1 Code", EliminationEntry."Dimension 1 Code");
+            EliminationEntry2.SetRange("Dimension 2 Code", EliminationEntry."Dimension 2 Code");
+            if EliminationEntry2.IsEmpty then
+                GroupMatchTotal := 0;
+
             EliminationEntry.Validate("Group Match Total", GroupMatchTotal);
             EliminationEntry.Modify();
         end;
@@ -415,6 +504,7 @@ report 77000 "NWV Calculate Elimination"
         EliminationEntry: Record "NWV Elimination Entry";
         ICInventoryValuationUPI: Record "NWV IC Inv. Valuation UPI";
         GenJournalLine: Record "Gen. Journal Line";
+
     begin
         EliminationEntry.SetRange("Posting Date", PostingDate);
         EliminationEntry.SetRange("Elimination Code", ElCode);
@@ -423,7 +513,6 @@ report 77000 "NWV Calculate Elimination"
         if not EliminationEntry.IsEmpty() then
             exit(true);
 
-        ICInventoryValuationUPI.SetRange("Posting Date", PostingDate);
         if BusinessUnitFilter <> '' then
             ICInventoryValuationUPI.SetFilter("Business Unit Code", BusinessUnitFilter);
         if not ICInventoryValuationUPI.IsEmpty() then
@@ -442,6 +531,8 @@ report 77000 "NWV Calculate Elimination"
         EliminationEntry: Record "NWV Elimination Entry";
         ICInventoryValuationUPI: Record "NWV IC Inv. Valuation UPI";
         GenJournalLine: Record "Gen. Journal Line";
+        lRec_ElRule: Record "NWV Elimination Rule";
+        lRec_ConsSetup: Record "NWV Consolidate Setup";
     begin
         GenJournalLine.SetFilter("Posting Date", '%1|%2', PostingDate, calcDate('<+1D>', PostingDate));
         GenJournalLine.SetRange("NWV Elimination Trans.", true);
@@ -451,12 +542,16 @@ report 77000 "NWV Calculate Elimination"
         if not GenJournalLine.IsEmpty() then
             GenJournalLine.DeleteAll(true);
 
-        ICInventoryValuationUPI.SetFilter("Posting Date", '%1|%2', PostingDate, calcDate('<+1D>', PostingDate));
-        if BusinessUnitFilter <> '' then
-            ICInventoryValuationUPI.SetFilter("Business Unit Code", BusinessUnitFilter);
-        if not ICInventoryValuationUPI.IsEmpty() then
-            ICInventoryValuationUPI.DeleteAll();
-
+        if lRec_ElRule.Get(ElCode) and (lRec_ElRule.UPI) then
+            if (lRec_ConsSetup.Get()) and
+                (lRec_ConsSetup."NWV UPI Calculation" = lRec_ConsSetup."NWV UPI Calculation"::Item) then begin
+                ICInventoryValuationUPI.SetRange("Posting Date", PostingDate);
+                ICInventoryValuationUPI.SetFilter("Posting Date", '%1|%2', PostingDate, calcDate('<+1D>', PostingDate));
+                if BusinessUnitFilter <> '' then
+                    ICInventoryValuationUPI.SetFilter("Business Unit Code", BusinessUnitFilter);
+                if not ICInventoryValuationUPI.IsEmpty() then
+                    ICInventoryValuationUPI.DeleteAll();
+            end;
         EliminationEntry.SetFilter("Posting Date", '%1|%2', PostingDate, calcDate('<+1D>', PostingDate));
         EliminationEntry.SetRange("Elimination Code", ElCode);
         if BusinessUnitFilter <> '' then
@@ -491,10 +586,10 @@ report 77000 "NWV Calculate Elimination"
                     repeat
                         ICPartnerCode := GetDimValue(ItemLedgerEntry."Dimension Set ID", ConsoSetup."NWV IC Partner Code", BusinessUnit."Company Name"); // Assuming Dimension 1 is used for Intercompany Partner. Adjust if needed.
                         IF ICPartnerCode <> '' Then begin
-                            Item.ChangeCompany(ICPartnerCode);
                             Item.Get(ItemLedgerEntry."Item No.");
-                            InvenPostingSetup.ChangeCompany(BusinessUnit."Company Name");
                             InvenPostingSetup.Get(ItemLedgerEntry."Location Code", Item."Inventory Posting Group");
+
+                            InvenPostingSetup.ChangeCompany(BusinessUnit."Company Name");
                             ICInventoryValuationUPI.Init();
                             ICInventoryValuationUPI."Entry No." := '0';
                             ICInventoryValuationUPI.Validate("Posting Date", PostingDate);
@@ -536,7 +631,6 @@ report 77000 "NWV Calculate Elimination"
                             ICInventoryValuationUPI2."UPI Amount" := -1 * (ItemLedgerEntry."Cost Amount (Actual)" - (Item."Unit Cost" * ItemLedgerEntry."Remaining Quantity"));
                             ICInventoryValuationUPI2.Reversal := true;
                             ICInventoryValuationUPI2.Insert(true);
-
 
                         end;
                     until ItemLedgerEntry.Next() = 0;
@@ -1008,16 +1102,93 @@ report 77000 "NWV Calculate Elimination"
         Exit(EliminationEntry."Entry No.");
     end;
 
-    local procedure GetDimensionSetID(var pDimensionSetID: Integer; pSourceDim: Record "NWV Elim Source Dim"; pDestDim: Record "NWV Elim Dest Dim"; pIsSourceDim: boolean)
-    var
-        DimSetEntry: Record "Dimension Set Entry";
+    local procedure InsertEliminationEntryFromUPI(EliminationRule: Record "NWV Elimination Rule"; EliminationRuleLine: Record "NWV Elimination Rule Line"; CalculatedAmount: Decimal; DimensionSetID: Integer; Entity: Code[20];
+        EntryPostingDate: Date; ICPartnerCode: Code[20]; pReverse: Boolean; AccountNo: code[20]; pSourceElEntry: Record "NWV Elimination Entry"): Integer
+    VAR
+        DimMgt: codeunit DimensionManagement;
+        EliminationEntry: Record "NWV Elimination Entry";
+        ResolvedDimensionSetID: Integer;
+        GlobalDimension1Code, GlobalDimension2Code : Code[20];
     begin
-        if pIsSourceDim then
-            DimSetEntry.SetRange("Dimension Code", pSourceDim."Dimension Code")
-        else
-            DimSetEntry.SetRange("Dimension Code", pDestDim."Dimension Code");
-        if DimSetEntry.FindLast() then
-            pDimensionSetID := DimSetEntry."Dimension Set ID" + 1;
+        EliminationEntry.Init();
+        EliminationEntry."Entry No." := 0;
+        EliminationEntry.Validate("Posting Date", EntryPostingDate);
+        EliminationEntry.Validate("Elimination Code", EliminationRule.Code);
+        EliminationEntry.Validate("Elimination Line No.", EliminationRuleLine."EL Line No.");
+        EliminationEntry.Validate("Calculation Period", EliminationRule."Calculation Period");
+        EliminationEntry.Validate("Matching Method", EliminationRule."Matching Method");
+        EliminationEntry.Validate(UPI, EliminationRule.UPI);
+        EliminationEntry.Validate("G/L Account", AccountNo);
+        EliminationEntry.Validate("Currency Code", EliminationRuleLine."Currency Code");
+        EliminationEntry.Validate("IC Partner Code", ICPartnerCode);
+        EliminationEntry.Validate("Matching Pair Line No.", EliminationRuleLine."Matching Pair Line No.");
+        EliminationEntry.Validate("Orginal Amount", CalculatedAmount);
+        // IF EliminationRuleLine."Dimension Specification" = EliminationRuleLine."Dimension Specification"::Source then Begin
+        //     EliminationEntry.Validate("Dimension Set ID", DimensionSetID);
+        // End
+        // Else Begin
+        //     EliminationEntry.Validate("Dimension Set ID", DimensionSetID);
+        // End;
+        ResolvedDimensionSetID := DimensionSetID;
+        if ResolvedDimensionSetID <> 0 then begin
+            DimMgt.UpdateGlobalDimFromDimSetID(ResolvedDimensionSetID, GlobalDimension1Code, GlobalDimension2Code);
+            EliminationEntry.Validate("Dimension 1 Code", GlobalDimension1Code);
+            EliminationEntry.Validate("Dimension 2 Code", GlobalDimension2Code);
+        end else begin
+            EliminationEntry.Validate("Dimension 1 Code", ICPartnerCode);
+            EliminationEntry.Validate("Dimension 2 Code", Entity);
+            ResolvedDimensionSetID := GetDimensionSetIDFromGlobalDimensions(
+                EliminationEntry."Dimension 1 Code",
+                EliminationEntry."Dimension 2 Code");
+        end;
+
+        if ResolvedDimensionSetID <> 0 then
+            EliminationEntry.Validate("Dimension Set ID", ResolvedDimensionSetID);
+
+        CalculatedAmount := ApplyPostingSign(EliminationRuleLine, CalculatedAmount);
+        EliminationEntry.Validate("EL Calculated Amount", CalculatedAmount);
+        EliminationEntry.Validate("EL Calculated Amount (LCY)", CalculatedAmount);
+        EliminationEntry.Validate("Journal Template Name", EliminationRule."Journal Template Name");
+        EliminationEntry.Validate("Journal Batch Name", EliminationRule."Journal Batch Name");
+        if pReverse then
+            EliminationEntry."Source Entry No." := pSourceElEntry."Entry No.";
+        EliminationEntry.Reversal := pReverse;
+        EliminationEntry.Insert(true);
+        CreatedEntryCount += 1;
+        Exit(EliminationEntry."Entry No.");
+    end;
+
+    local procedure GetDimensionSetIDFromGlobalDimensions(GlobalDimension1ValueCode: Code[20]; GlobalDimension2ValueCode: Code[20]): Integer
+    var
+        GeneralLedgerSetup: Record "General Ledger Setup";
+        TempDimSetEntry: Record "Dimension Set Entry" temporary;
+        DimMgt: Codeunit DimensionManagement;
+    begin
+        if (GlobalDimension1ValueCode = '') and (GlobalDimension2ValueCode = '') then
+            exit(0);
+
+        GeneralLedgerSetup.Get();
+
+        if (GeneralLedgerSetup."Global Dimension 1 Code" <> '') and (GlobalDimension1ValueCode <> '') then begin
+            TempDimSetEntry.Init();
+            TempDimSetEntry."Dimension Set ID" := 0;
+            TempDimSetEntry.Validate("Dimension Code", GeneralLedgerSetup."Global Dimension 1 Code");
+            TempDimSetEntry.Validate("Dimension Value Code", GlobalDimension1ValueCode);
+            TempDimSetEntry.Insert();
+        end;
+
+        if (GeneralLedgerSetup."Global Dimension 2 Code" <> '') and (GlobalDimension2ValueCode <> '') then begin
+            TempDimSetEntry.Init();
+            TempDimSetEntry."Dimension Set ID" := 0;
+            TempDimSetEntry.Validate("Dimension Code", GeneralLedgerSetup."Global Dimension 2 Code");
+            TempDimSetEntry.Validate("Dimension Value Code", GlobalDimension2ValueCode);
+            TempDimSetEntry.Insert();
+        end;
+
+        if TempDimSetEntry.IsEmpty() then
+            exit(0);
+
+        exit(DimMgt.GetDimensionSetID(TempDimSetEntry));
     end;
 
     local procedure InsertGenJournalLine(EliminationRule: Record "NWV Elimination Rule"; EliminationRuleLine: Record "NWV Elimination Rule Line"; var EliminationEntry: Record "NWV Elimination Entry")
@@ -1066,7 +1237,7 @@ report 77000 "NWV Calculate Elimination"
         GenJournalLine."NWV EL Calc. Amount LCY" := EliminationEntry."EL Calculated Amount (LCY)";
         GenJournalLine."NWV EL Source Code" := EliminationRule."Source Code";
 
-        if EliminationEntry."Match Amount" = 0 then begin
+        if (EliminationEntry."Match Amount" = 0) and (EliminationEntry.UPI = false) then begin
             lRec_ConsSetup.Get();
             if lRec_ConsSetup."NWV Elimination Diff." = lRec_ConsSetup."NWV Elimination Diff."::"Post to Account" then begin
                 lRec_ConsSetup.TestField("NWV Diff. GL Account");
