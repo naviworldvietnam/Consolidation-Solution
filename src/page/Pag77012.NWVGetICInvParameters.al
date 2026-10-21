@@ -26,12 +26,14 @@ page 77012 "NWV Get IC Inv. Parameters"
         ICPartnerCode: Code[20];
         ProductCategory: Code[20];
 
-    procedure GetParameters(var pToDate: Date; var pICPartnerCode: Code[20]; var pProductCategory: Code[20]; var pEntityCode: Code[20])
+    procedure GetParameters(var pToDate: Date; var pICPartnerCode: Code[20]; var pProductCategory: Code[20]; var pEntityCode: Code[20]; var pEntryType: Enum "NWV IC Inv. Calculate")
     var
         lRec_ConsSetup: Record "NWV Consolidate Setup";
     begin
         pToDate := ToDate;
-        if lRec_ConsSetup.Get() then
+
+        if lRec_ConsSetup.Get() then begin
+            pEntryType := lRec_ConsSetup."NWV IC Inv. Calculdate";
             if lRec_ConsSetup."NWV UPI Calculation" = lRec_ConsSetup."NWV UPI Calculation"::"IC Partner" then begin
                 pICPartnerCode := lRec_ConsSetup."NWV IC Partner Code";
                 pProductCategory := '';
@@ -41,6 +43,7 @@ page 77012 "NWV Get IC Inv. Parameters"
                 pProductCategory := lRec_ConsSetup."Product Category";
                 pEntityCode := lRec_ConsSetup."NWV Entity Code";
             end;
+        end;
 
     end;
 }

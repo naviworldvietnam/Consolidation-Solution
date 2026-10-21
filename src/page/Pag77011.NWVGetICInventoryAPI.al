@@ -97,6 +97,31 @@ page 77011 "NWV Get IC Inventory API"
                 {
 
                 }
+                field(description; Rec.Description)
+                {
+
+                }
+                field(costAmtAct; gCostAmtAct)
+                {
+
+                }
+                field(costAmtExp; gCostAmtExp)
+                {
+
+                }
+                field(salesAmtAct; gSalesAmtAct)
+                {
+
+                }
+                field(salesAmtExp; gSalesAmtExp)
+                {
+
+                }
+                field(quantity; Rec.Quantity)
+                {
+
+                }
+
             }
         }
     }
@@ -129,6 +154,9 @@ page 77011 "NWV Get IC Inventory API"
         gLastItemUnitCost: Decimal;
         gLastItemInvPostGroup: Code[20];
         gLastItemFound: Boolean;
+        gCostAmtExp, gCostAmtAct : Decimal;
+        gSalesAmtExp, gSalesAmtAct : Decimal;
+
 
     trigger OnOpenPage()
     var
@@ -241,6 +269,10 @@ page 77011 "NWV Get IC Inventory API"
         Clear(gUnitCost);
         Clear(gProductCategory);
         Clear(gEntity);
+        Clear(gSalesAmtAct);
+        Clear(gSalesAmtExp);
+        Clear(gCostAmtAct);
+        Clear(gCostAmtExp);
         Rec.CalcFields("Cost Amount (Actual)");
         // gEndingInvValue := Rec."Cost Amount (Actual)";
 
@@ -264,9 +296,16 @@ page 77011 "NWV Get IC Inventory API"
             lRec_ValueEntries.SetRange("Item Ledger Entry No.", Rec."Entry No.");
             if lRec_ValueEntries.FindSet() then begin
                 lRec_ValueEntries.CalcSums("Cost Amount (Actual)");
+                lRec_ValueEntries.CalcSums("Cost Amount (Expected)");
+                lRec_ValueEntries.CalcSums("Sales Amount (Actual)");
+                lRec_ValueEntries.CalcSums("Sales Amount (Expected)");
                 if rec.Quantity <> 0 then
                     gEndingInvValue := (lRec_ValueEntries."Cost Amount (Actual)" * Rec."Remaining Quantity") / Rec.Quantity;
                 gUnitCost := lRec_ValueEntries."Cost per Unit";
+                gCostAmtAct := lRec_ValueEntries."Cost Amount (Actual)";
+                gCostAmtExp := lRec_ValueEntries."Cost Amount (Expected)";
+                gSalesAmtAct := lRec_ValueEntries."Sales Amount (Actual)";
+                gSalesAmtExp := lRec_ValueEntries."Sales Amount (Expected)";
             end;
         end;
         gProductCategory := GetProductCategory(gProductMapping, Rec."Global Dimension 2 Code");

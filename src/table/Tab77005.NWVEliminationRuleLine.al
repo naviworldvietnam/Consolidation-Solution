@@ -14,12 +14,9 @@ table 77005 "NWV Elimination Rule Line"
         {
             Caption = 'EL Line No.';
         }
-        field(3; "Elimination Method"; Option)
+        field(3; "Elimination Method"; Enum "Elinimation Method")
         {
             Caption = 'Elimination Method';
-            InitValue = "Net Change";
-            OptionMembers = "Net Change","Fixed Value";
-            OptionCaption = 'Net Change,Fixed Value';
         }
         field(4; "Source Account"; Code[20])
         {
@@ -69,7 +66,12 @@ table 77005 "NWV Elimination Rule Line"
         {
             Caption = 'Matching Pair Line No.';
         }
-
+        //NR06
+        field(13; "Use IC Inv. Actual Cost"; Boolean)
+        {
+            Caption = 'Use IC Inventory Actual Cost';
+        }
+        //NR06 +
     }
 
     keys

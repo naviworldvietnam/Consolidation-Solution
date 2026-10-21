@@ -147,13 +147,32 @@ report 77000 "NWV Calculate Elimination"
                             if EliminationRuleLine."Account Specification" = EliminationRuleLine."Account Specification"::Source then
                                 EliminationRuleLine."Source Account" := CopyStr(DataTemp.Code_1, 1, MaxStrLen(EliminationRuleLine."Source Account"));
                             AmountToEliminate := ApplyPostingSign(EliminationRuleLine, DataTemp.Decimal_1);
-                            if AmountToEliminate <> 0 then begin
-                                EntryNo := InsertEliminationEntry(CurrentRule, EliminationRuleLine, AmountToEliminate, 0,
-                                    CopyStr(DataTemp.Code_3, 1, 20), DataTemp.Date_1, CopyStr(DataTemp.Code_2, 1, 20),
-                                    false, '', EliminationEntry);
-                                EliminationEntry.Get(EntryNo);
-                                InsertGenJournalLine(CurrentRule, EliminationRuleLine, EliminationEntry);
+                            case EliminationRuleLine."Elimination Method" of
+                                "Elinimation Method"::"Positive Balance":
+                                    begin
+                                        if AmountToEliminate > 0 then
+                                            EntryNo := InsertEliminationEntry(CurrentRule, EliminationRuleLine, AmountToEliminate, 0,
+                                                CopyStr(DataTemp.Code_3, 1, 20), DataTemp.Date_1, CopyStr(DataTemp.Code_2, 1, 20),
+                                                false, '', EliminationEntry);
+                                    end;
+                                "Elinimation Method"::"Negative Balance":
+                                    begin
+                                        if AmountToEliminate < 0 then begin
+                                            EntryNo := InsertEliminationEntry(CurrentRule, EliminationRuleLine, AmountToEliminate, 0,
+                                                CopyStr(DataTemp.Code_3, 1, 20), DataTemp.Date_1, CopyStr(DataTemp.Code_2, 1, 20),
+                                                false, '', EliminationEntry);
+                                        end;
+                                    end;
+                                else begin
+                                    if AmountToEliminate <> 0 then begin
+                                        EntryNo := InsertEliminationEntry(CurrentRule, EliminationRuleLine, AmountToEliminate, 0,
+                                            CopyStr(DataTemp.Code_3, 1, 20), DataTemp.Date_1, CopyStr(DataTemp.Code_2, 1, 20),
+                                            false, '', EliminationEntry);
+                                    end;
+                                end;
                             end;
+                            EliminationEntry.Get(EntryNo);
+                            InsertGenJournalLine(CurrentRule, EliminationRuleLine, EliminationEntry);
                         end
                     until EliminationRuleLine.Next() = 0;
             until DataTemp.Next() = 0;
@@ -221,9 +240,29 @@ report 77000 "NWV Calculate Elimination"
                 if DataTemp.FindSet() then
                     repeat
                         AmountToEliminate := DataTemp.Decimal_1;
-                        EntryNo := InsertEliminationEntryFromUPI(CurrentRule, EliminationRuleLine, AmountToEliminate, 0,
-                             CopyStr(DataTemp.Code_3, 1, 20), DataTemp.Date_1, CopyStr(DataTemp.Code_2, 1, 20),
-                             false, dataTemp.Code_1, EliminationEntry);
+                        case EliminationRuleLine."Elimination Method" of
+                            "Elinimation Method"::"Positive Balance":
+                                begin
+                                    if AmountToEliminate > 0 then
+                                        EntryNo := InsertEliminationEntryFromUPI(CurrentRule, EliminationRuleLine, AmountToEliminate, 0,
+                                            CopyStr(DataTemp.Code_3, 1, 20), DataTemp.Date_1, CopyStr(DataTemp.Code_2, 1, 20),
+                                            false, dataTemp.Code_1, EliminationEntry);
+                                end;
+                            "Elinimation Method"::"Negative Balance":
+                                begin
+                                    if AmountToEliminate < 0 then
+                                        EntryNo := InsertEliminationEntryFromUPI(CurrentRule, EliminationRuleLine, AmountToEliminate, 0,
+                                                CopyStr(DataTemp.Code_3, 1, 20), DataTemp.Date_1, CopyStr(DataTemp.Code_2, 1, 20),
+                                                false, dataTemp.Code_1, EliminationEntry);
+                                end;
+                            else begin
+                                if AmountToEliminate <> 0 then
+                                    EntryNo := InsertEliminationEntryFromUPI(CurrentRule, EliminationRuleLine, AmountToEliminate, 0,
+                                            CopyStr(DataTemp.Code_3, 1, 20), DataTemp.Date_1, CopyStr(DataTemp.Code_2, 1, 20),
+                                            false, dataTemp.Code_1, EliminationEntry);
+                            end;
+                        end;
+
                         EliminationEntry.Get(EntryNo);
                         InsertGenJournalLine(CurrentRule, EliminationRuleLine, EliminationEntry);
                         //Reverse
@@ -255,6 +294,8 @@ report 77000 "NWV Calculate Elimination"
         DimMgt: Codeunit DimensionManagement;
         GlobalDimension1Code, GlobalDimension2Code : Code[20];
         GroupMatchTotal: Decimal;
+        SumMatchAmount: Decimal;
+        lRec_UPIData: Record "NWV IC Inv. Valuation UPI";
     begin
         // PeriodStartDate := GetPeriodStartDate(PostingDate, CurrentRule."Calculation Period");
         PeriodStartDate := ValidateDate(PostingDate, CurrentRule."Calculation Period");
@@ -264,23 +305,84 @@ report 77000 "NWV Calculate Elimination"
 
         if EliminationRuleLine.FindSet() then
             repeat
-
-                SourceDim.Reset();
-                SourceDim.SetRange("EL Code", EliminationRuleLine."EL Code");
-                SourceDim.SetRange("EL Line No.", EliminationRuleLine."EL Line No.");
-                IF SourceDim.FindFirst() then begin
+                Clear(AmountToEliminate);
+                //Nếu giá trị “Use IC Inventory Actual Cost” = No 
+                if EliminationRuleLine."Use IC Inv. Actual Cost" then begin
+                    SourceDim.Reset();
+                    SourceDim.SetRange("EL Code", EliminationRuleLine."EL Code");
+                    SourceDim.SetRange("EL Line No.", EliminationRuleLine."EL Line No.");
+                    IF SourceDim.FindFirst() then begin
+                        GetSourceDimSetID_GLAccountList(EliminationRuleLine, TempGLAccount);
+                        if TempGLAccount.FindSet() then
+                            repeat
+                                // EliminationRuleLine."Source Account" := TempGLAccount."No.";
+                                // AmountToEliminate := CalculateAmountBySourceDimensions(EliminationRuleLine, PeriodStartDate, PostingDate, TempGLAccount."Dimension Set ID");                            
+                                AmountToEliminate := CalculateAmountBySourceDimensionsID(EliminationRuleLine, PeriodStartDate, PostingDate, TempGLAccount."Dimension Set ID", TempGLAccount."No.");
+                                case EliminationRuleLine."Elimination Method" of
+                                    "Elinimation Method"::"Positive Balance":
+                                        begin
+                                            if AmountToEliminate > 0 then
+                                                // ListOfEliEntryNo.Add(InsertEliminationEntry(CurrentRule, EliminationRuleLine, AmountToEliminate, 0, GetSingleBusinessUnitCode(), PostingDate, SourceDim."Dimension Value Code", false));
+                                                ListOfEliEntryNo.Add(InsertEliminationEntry(CurrentRule, EliminationRuleLine, AmountToEliminate,
+                                                TempGLAccount."Dimension Set ID", GetSingleBusinessUnitCode(), PostingDate,
+                                                SourceDim."Dimension Value Code", false, TempGLAccount."No.", EliminationEntry));
+                                        end;
+                                    "Elinimation Method"::"Negative Balance":
+                                        begin
+                                            if AmountToEliminate < 0 then
+                                                // ListOfEliEntryNo.Add(InsertEliminationEntry(CurrentRule, EliminationRuleLine, AmountToEliminate, 0, GetSingleBusinessUnitCode(), PostingDate, SourceDim."Dimension Value Code", false));
+                                                ListOfEliEntryNo.Add(InsertEliminationEntry(CurrentRule, EliminationRuleLine, AmountToEliminate,
+                                                TempGLAccount."Dimension Set ID", GetSingleBusinessUnitCode(), PostingDate,
+                                                SourceDim."Dimension Value Code", false, TempGLAccount."No.", EliminationEntry));
+                                        end;
+                                    else begin
+                                        if AmountToEliminate <> 0 then
+                                            // ListOfEliEntryNo.Add(InsertEliminationEntry(CurrentRule, EliminationRuleLine, AmountToEliminate, 0, GetSingleBusinessUnitCode(), PostingDate, SourceDim."Dimension Value Code", false));
+                                                ListOfEliEntryNo.Add(InsertEliminationEntry(CurrentRule, EliminationRuleLine, AmountToEliminate,
+                                                TempGLAccount."Dimension Set ID", GetSingleBusinessUnitCode(), PostingDate,
+                                                SourceDim."Dimension Value Code", false, TempGLAccount."No.", EliminationEntry));
+                                    end;
+                                end;
+                            until TempGLAccount.Next() = 0;
+                    end;
+                    //Nếu giá trị “Use IC Inventory Actual Cost” = No +
+                end
+                else begin
+                    //Nếu giá trị “Use IC Inventory Actual Cost” = yes
+                    TempGLAccount.DeleteAll();
                     GetSourceDimSetID_GLAccountList(EliminationRuleLine, TempGLAccount);
-                    if TempGLAccount.FindSet() then
-                        repeat
-                            // EliminationRuleLine."Source Account" := TempGLAccount."No.";
-                            // AmountToEliminate := CalculateAmountBySourceDimensions(EliminationRuleLine, PeriodStartDate, PostingDate, TempGLAccount."Dimension Set ID");
-                            AmountToEliminate := CalculateAmountBySourceDimensionsID(EliminationRuleLine, PeriodStartDate, PostingDate, TempGLAccount."Dimension Set ID", TempGLAccount."No.");
-                            if AmountToEliminate <> 0 then
-                                // ListOfEliEntryNo.Add(InsertEliminationEntry(CurrentRule, EliminationRuleLine, AmountToEliminate, 0, GetSingleBusinessUnitCode(), PostingDate, SourceDim."Dimension Value Code", false));
-                                ListOfEliEntryNo.Add(InsertEliminationEntry(CurrentRule, EliminationRuleLine, AmountToEliminate,
+                    if TempGLAccount.FindSet() then begin
+
+                    end;
+                    lRec_UPIData.Reset();
+                    lRec_UPIData.SetRange("Entry Type", 'Purchase');
+                    lRec_UPIData.SetFilter("Consol-Inventory G/L Account", EliminationRuleLine."Source Account");
+                    lRec_UPIData.CalcSums("Cost Amount (Actual)");
+                    AmountToEliminate := lRec_UPIData."Cost Amount (Actual)";
+                    case EliminationRuleLine."Elimination Method" of
+                        "Elinimation Method"::"Positive Balance":
+                            begin
+                                if AmountToEliminate > 0 then
+                                    ListOfEliEntryNo.Add(InsertEliminationEntry(CurrentRule, EliminationRuleLine, AmountToEliminate,
                                     TempGLAccount."Dimension Set ID", GetSingleBusinessUnitCode(), PostingDate,
                                     SourceDim."Dimension Value Code", false, TempGLAccount."No.", EliminationEntry));
-                        until TempGLAccount.Next() = 0;
+                            end;
+                        "Elinimation Method"::"Negative Balance":
+                            begin
+                                if AmountToEliminate < 0 then
+                                    ListOfEliEntryNo.Add(InsertEliminationEntry(CurrentRule, EliminationRuleLine, AmountToEliminate,
+                                    TempGLAccount."Dimension Set ID", GetSingleBusinessUnitCode(), PostingDate,
+                                    SourceDim."Dimension Value Code", false, TempGLAccount."No.", EliminationEntry));
+                            end;
+                        else begin
+                            if AmountToEliminate <> 0 then
+                                ListOfEliEntryNo.Add(InsertEliminationEntry(CurrentRule, EliminationRuleLine, AmountToEliminate,
+                                TempGLAccount."Dimension Set ID", GetSingleBusinessUnitCode(), PostingDate,
+                                SourceDim."Dimension Value Code", false, TempGLAccount."No.", EliminationEntry));
+                        end;
+
+                    end;
+                    //Nếu giá trị “Use IC Inventory Actual Cost” = yes
                 end;
             until EliminationRuleLine.Next() = 0;
         // Calculate and update Group Total by EL Code, EL Line No., Dimension 1 Code, Dimension 2 Code.
@@ -308,7 +410,7 @@ report 77000 "NWV Calculate Elimination"
             end;
             // Found swapped counterpart entry.            
         end;
-        // Update Group Match Total = minimum Group Total by Elimination Code.
+        // // Update Group Match Total = minimum Group Total by Elimination Code.
         Foreach EntryNo in ListOfEliEntryNo do begin
             EliminationEntry.Get(EntryNo);
             EliminationEntry2.Reset();
@@ -321,19 +423,20 @@ report 77000 "NWV Calculate Elimination"
                 EliminationEntry2.SetRange("Dimension 2 Code", EliminationEntry."Dimension 2 Code");
                 if EliminationEntry2.IsEmpty then
                     GroupMatchTotal := 0;
+            end else begin
+                EliminationEntry2.Reset();
+                EliminationEntry2.SetRange("Elimination Code", EliminationEntry."Elimination Code");
+                EliminationEntry2.SetRange("Matching Pair Line No.", EliminationEntry."Elimination Line No.");
+                EliminationEntry2.SetRange("Dimension 1 Code", EliminationEntry."Dimension 1 Code");
+                EliminationEntry2.SetRange("Dimension 2 Code", EliminationEntry."Dimension 2 Code");
+                if EliminationEntry2.IsEmpty then
+                    GroupMatchTotal := 0;
             end;
-            EliminationEntry2.Reset();
-            EliminationEntry2.SetRange("Elimination Code", EliminationEntry."Elimination Code");
-            EliminationEntry2.SetRange("Matching Pair Line No.", EliminationEntry."Elimination Line No.");
-            EliminationEntry2.SetRange("Dimension 1 Code", EliminationEntry."Dimension 1 Code");
-            EliminationEntry2.SetRange("Dimension 2 Code", EliminationEntry."Dimension 2 Code");
-            if EliminationEntry2.IsEmpty then
-                GroupMatchTotal := 0;
 
             EliminationEntry.Validate("Group Match Total", GroupMatchTotal);
             EliminationEntry.Modify();
         end;
-        //
+
         //Xử lý change dimension value lần 2
         Foreach EntryNo in ListOfEliEntryNo do Begin
             EliminationEntry.Get(EntryNo);
@@ -348,15 +451,23 @@ report 77000 "NWV Calculate Elimination"
             end;
             // Found swapped counterpart entry.            
         end;
+
+        //Xử lý change dimension value lần 2 +
+
         Foreach EntryNo in ListOfEliEntryNo do begin
             EliminationEntry2.Reset();
+            clear(SumMatchAmount);
             EliminationEntry.Get(EntryNo);
             EliminationEntry2.SetRange("Elimination Code", EliminationEntry."Elimination Code");
-            EliminationEntry2.SetRange("Entry No.", EliminationEntry."Entry No." - 1);
+            // EliminationEntry2.SetFilter("Entry No.", EliminationEntry."Entry No." - 1);
+            EliminationEntry2.SetFilter("Entry No.", '<%1', EliminationEntry."Entry No.");
             EliminationEntry2.SetRange("Dimension 1 Code", EliminationEntry."Dimension 1 Code");
             EliminationEntry2.SetRange("Dimension 2 Code", EliminationEntry."Dimension 2 Code");
+            EliminationEntry2.CalcSums("Match Amount");
+            SumMatchAmount := EliminationEntry2."Match Amount";
             if EliminationEntry2.FindSet() then
-                EliminationEntry.Validate("Group Match Rem. Amt.", EliminationEntry2."Group Match Rem. Amt." - EliminationEntry2."Match Amount")
+                // EliminationEntry.Validate("Group Match Rem. Amt.", EliminationEntry2."Group Match Rem. Amt." - EliminationEntry2."Match Amount");
+                EliminationEntry.Validate("Group Match Rem. Amt.", EliminationEntry."Group Match Total" - SumMatchAmount)
             else
                 EliminationEntry.Validate("Group Match Rem. Amt.", EliminationEntry."Group Match Total");
 
@@ -397,7 +508,7 @@ report 77000 "NWV Calculate Elimination"
                 InsertGenJournalLine(CurrentRule, EliminationRuleLine, EliminationEntry2);
             End;
         end;
-        //Xử lý change dimension value +      
+
 
         // Xử lý cặp parent - bu(cty mẹ, công ty thành viên)
         // Foreach EntryNo in ListOfEliEntryNo do Begin
@@ -698,6 +809,7 @@ report 77000 "NWV Calculate Elimination"
 
         exit(TotalAmount);
     end;
+
 
     // local procedure BuildSourceAccountList(EliminationRuleLine: Record "NWV Elimination Rule Line"; var TempGLAccount: Record "G/L Account" temporary)
     // var

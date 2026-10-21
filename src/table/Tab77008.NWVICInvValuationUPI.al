@@ -119,8 +119,41 @@ table 77008 "NWV IC Inv. Valuation UPI"
         {
             Caption = 'Adjustment';
         }
+        //NR04
+        field(25; "Description"; Text[250])
+        {
+            caption = 'Description';
+        }
+        field(26; "Quantity"; Decimal)
+        {
+            caption = 'Quantity';
+        }
+        field(27; "Cost Amount (Expected)"; Decimal)
+        {
+            caption = 'Cost Amount (Expected)';
+        }
+        field(28; "Cost Amount (Actual)"; Decimal)
+        {
+            caption = 'Cost Amount (Actual)';
+        }
+        field(29; "Sales Amount (Expected)"; Decimal)
+        {
+            caption = 'Sales Amount (Expected)';
+        }
+        field(30; "Sales Amount (Actual)"; Decimal)
+        {
+            caption = 'Sales Amount (Actual)';
+        }
+        field(31; "Automatic (Y/N)"; Boolean)
+        {
+            Caption = 'Automatic (Y/N)';
+            InitValue = false;
+            Editable = false;
+        }
+        //NR04 +
 
     }
+
 
     keys
     {
@@ -132,4 +165,13 @@ table 77008 "NWV IC Inv. Valuation UPI"
         {
         }
     }
+
+    trigger OnInsert()
+    begin
+        //NR07
+        // if (Rec.Entity = '') and (Rec."Business Unit Code" <> '') then begin
+        //     Rec.Entity := Rec."Business Unit Code";
+        // end;
+        //NR07 +
+    end;
 }

@@ -61,7 +61,7 @@ page 77003 "NWV Elimination Rule Sub"
                 {
                     ApplicationArea = All;
                 }
-                field("matching Pair Line No."; Rec."Matching Pair Line No.")
+                field("Matching Pair Line No."; Rec."Matching Pair Line No.")
                 {
                     ApplicationArea = All;
                 }

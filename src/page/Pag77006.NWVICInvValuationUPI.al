@@ -107,6 +107,30 @@ page 77006 "NWV IC Inv. Valuation UPI"
                 {
                     ApplicationArea = All;
                 }
+                field(Quantity; Rec.Quantity)
+                {
+                    ApplicationArea = All;
+                }
+                field(Description; Rec.Description)
+                {
+                    ApplicationArea = All;
+                }
+                field("Cost Amount (Actual)"; Rec."Cost Amount (Actual)")
+                {
+                    ApplicationArea = All;
+                }
+                field("Cost Amount (Expected)"; Rec."Cost Amount (Expected)")
+                {
+                    ApplicationArea = All;
+                }
+                field("Sales Amount (Actual)"; Rec."Sales Amount (Actual)")
+                {
+                    ApplicationArea = All;
+                }
+                field("Sales Amount (Expected)"; Rec."Sales Amount (Expected)")
+                {
+                    ApplicationArea = All;
+                }
             }
         }
     }
@@ -172,6 +196,8 @@ page 77006 "NWV IC Inv. Valuation UPI"
         ICPartnerCode: Code[20];
         ProductCategory: Code[20];
         EntityCode: Code[20];
+        EntryType: Enum "NWV IC Inv. Calculate";
+        lRec_UserSetup: Record "User Setup";
     begin
         BusinessUnitList.LookupMode(true);
         if BusinessUnitList.RunModal() <> Action::LookupOK then
@@ -181,14 +207,20 @@ page 77006 "NWV IC Inv. Valuation UPI"
 
         if Parameters.RunModal() <> Action::OK then
             exit;
-        Parameters.GetParameters(ToDate, ICPartnerCode, ProductCategory, EntityCode);
+        lRec_UserSetup.Get(UserID);
+        if (ToDate < lRec_UserSetup."Allow Posting From") and (ToDate > lRec_UserSetup."Allow Posting To") then
+            Error('Posting Date is not within your range of allowed posting dates.');
 
-        Valuation.SetFilter("Posting Date", '<=%1', ToDate);
-        Valuation.DeleteAll();
+        Parameters.GetParameters(ToDate, ICPartnerCode, ProductCategory, EntityCode, EntryType);
+
         if not BusinessUnit.FindSet() then
             Error(NoBusinessUnitErr);
         repeat
-            ImportedCount += ImportBusinessUnitInventory(BusinessUnit, ToDate, ICPartnerCode, ProductCategory, EntityCode);
+            Valuation.Reset();
+            Valuation.SetFilter("Business Unit Code", BusinessUnit.Code);
+            Valuation.SetFilter("Posting Date", '<=%1', ToDate);
+            Valuation.DeleteAll();
+            ImportedCount += ImportBusinessUnitInventory(BusinessUnit, ToDate, ICPartnerCode, ProductCategory, EntityCode, EntryType);
             BusinessUnitCount += 1;
         until BusinessUnit.Next() = 0;
 
@@ -215,7 +247,7 @@ page 77006 "NWV IC Inv. Valuation UPI"
         ImportXmlPort.Import();
     end;
 
-    local procedure ImportBusinessUnitInventory(BusinessUnit: Record "Business Unit"; pToDate: Date; pICPartnerCode: Code[20]; pProductCategory: Code[20]; pEntityCode: Code[20]) ImportedCount: Integer
+    local procedure ImportBusinessUnitInventory(BusinessUnit: Record "Business Unit"; pToDate: Date; pICPartnerCode: Code[20]; pProductCategory: Code[20]; pEntityCode: Code[20]; pEntryType: Enum "NWV IC Inv. Calculate") ImportedCount: Integer
     var
         HttpClient: HttpClient;
         RequestMsg: HttpRequestMessage;
@@ -237,7 +269,7 @@ page 77006 "NWV IC Inv. Valuation UPI"
         if AccessToken.IsEmpty() then
             Error('Failed to obtain access token.');
 
-        Url := BusinessUnit."NWV API Get IC Inventory" + BuildFilter(pToDate, pICPartnerCode, pProductCategory, pEntityCode);
+        Url := BusinessUnit."NWV API Get IC Inventory" + BuildFilter(pToDate, pICPartnerCode, pProductCategory, pEntityCode, pEntryType);
 
         // Initialize the HTTP request
         RequestMsg.SetRequestUri(Url);
@@ -279,7 +311,7 @@ page 77006 "NWV IC Inv. Valuation UPI"
             Error('Failed to send HTTP request');
     end;
 
-    local procedure BuildFilter(ToDate: Date; ICPartnerCode: Code[20]; ProductCategory: Code[20]; EntityCode: Code[20]): Text
+    local procedure BuildFilter(ToDate: Date; ICPartnerCode: Code[20]; ProductCategory: Code[20]; EntityCode: Code[20]; EntryType: Enum "NWV IC Inv. Calculate"): Text
     var
         FilterExpr: Text;
         DateFmt: Label '<Year4>-<Month,2>-<Day,2>';
@@ -303,6 +335,27 @@ page 77006 "NWV IC Inv. Valuation UPI"
             if FilterExpr <> '' then
                 FilterExpr += ' and ';
             FilterExpr += StrSubstNo('entityfilter eq ''%1''', EntityCode);
+        end;
+
+        case EntryType of
+            EntryType::"Remaining IC Inventory":
+                begin
+                    if FilterExpr <> '' then
+                        FilterExpr += ' and ';
+                    FilterExpr += 'entrytype eq ''Purchase'' and endingqty ne 0';
+                end;
+            EntryType::"IC Purchases":
+                begin
+                    if FilterExpr <> '' then
+                        FilterExpr += ' and ';
+                    FilterExpr += 'entrytype eq ''Purchase''';
+                end;
+            EntryType::"IC Purchases & Sales":
+                begin
+                    if FilterExpr <> '' then
+                        FilterExpr += ' and ';
+                    FilterExpr += '(entrytype eq ''Purchase'' or entrytype eq ''Sale'')';
+                end;
         end;
 
         if FilterExpr = '' then
@@ -392,8 +445,17 @@ page 77006 "NWV IC Inv. Valuation UPI"
 
         Valuation."Consolidated Inventory Value" := GetJsonDecimal(LineObject, 'consvalueamount');
         Valuation."Entry Type" := CopyStr(GetJsonText(LineObject, 'entrytype'), 1, MaxStrLen(Valuation."Entry Type"));
-        //IC Revenue
 
+        //NR04
+        Valuation.Description := CopyStr(GetJsonText(LineObject, 'description'), 1, MaxStrLen(Valuation.Description));
+        Valuation."Cost Amount (Actual)" := GetJsonDecimal(LineObject, 'costAmtAct');
+        Valuation."Cost Amount (Expected)" := GetJsonDecimal(LineObject, 'costAmtExp');
+        Valuation."Sales Amount (Actual)" := GetJsonDecimal(LineObject, 'salesAmtAct');
+        Valuation."Sales Amount (Expected)" := GetJsonDecimal(LineObject, 'salesAmtExp');
+        Valuation."Quantity" := GetJsonDecimal(LineObject, 'quantity');
+        //NR04 +
+
+        //IC Revenue
         lRec_ConsSetup.TestField("IC Revenue");
         lRec_ConsSetup.TestField("IC COGS");
         Clear(lRec_GLEntries);
@@ -423,7 +485,7 @@ page 77006 "NWV IC Inv. Valuation UPI"
 
 
         if lICRevenue_Amt <> 0 then
-            Valuation."% GM" := Round(((lICRevenue_Amt - lICCOGS_Amt) / lICRevenue_Amt) * 100);
+            Valuation."% GM" := Round(((lICRevenue_Amt - lICCOGS_Amt) / lICRevenue_Amt) * 100, 2);
 
         Valuation."UPI Amount" := Valuation."Ending Inventory Value" * (Valuation."% GM" / 100);
         //Chỉnh sửa theo design mới
@@ -435,6 +497,7 @@ page 77006 "NWV IC Inv. Valuation UPI"
         // end;
 
         //Chỉnh sửa theo design mới +
+        Valuation."Automatic (Y/N)" := true;
         Valuation.Insert(true);
     end;
 

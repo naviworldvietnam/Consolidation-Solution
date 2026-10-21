@@ -25,9 +25,17 @@ page 77010 "Consolidate Setup"
                 {
 
                 }
+                field("NWV Auto Entity Dim. Update"; Rec."NWV Auto Entity Dim. Update")
+                {
+                    ApplicationArea = All;
+                }
                 field("NWV Cons. Trans. Method"; Rec."NWV Cons. Trans. Method")
                 {
 
+                }
+                field("NWV IC Inv. Calculdate"; Rec."NWV IC Inv. Calculdate")
+                {
+                    ApplicationArea = All;
                 }
                 field("NWV IC Pair Dimension"; Rec."NWV IC Pair Dimension")
                 {

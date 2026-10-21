@@ -94,8 +94,21 @@ table 77001 "NWV Consolidate Setup"
             end;
         }
         //NR01 +
+        //NR05
+        field(31; "NWV IC Inv. Calculdate"; Enum "NWV IC Inv. Calculate")
+        {
+            Caption = 'IC Inventory Calculatio';
+            DataClassification = CustomerContent;
+        }
+        //NR05 +
 
-
+        //NR07
+        field(32; "NWV Auto Entity Dim. Update"; Boolean)
+        {
+            caption = 'Auto Entity Dimension Update';
+            DataClassification = CustomerContent;
+        }
+        //NR07 +
     }
     keys
     {
