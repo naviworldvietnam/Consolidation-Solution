@@ -951,155 +951,48 @@ report 77000 "NWV Calculate Elimination"
         end;
     end;
 
-    local procedure MatchSourceDimensions(ElCode: Code[20]; ElLineNo: Integer; DimensionSetID: Integer): Boolean
+    local procedure GetSourceDimCode_GLAccountList(EliminationRuleLine: Record "NWV Elimination Rule Line"; var TempGLAccount: Record "NWV GL Account Temp" temporary)
     var
-        ElimSourceDim: Record "NWV Elim Source Dim";
-        DimensionSetEntry: Record "Dimension Set Entry";
-    begin
-        ElimSourceDim.SetRange("EL Code", ElCode);
-        ElimSourceDim.SetRange("EL Line No.", ElLineNo);
-        if not ElimSourceDim.FindSet() then
-            exit(true);
+        SourceDim: Record "NWV Elim Source Dim";
+        DimSetEntryTemp: Record "Dimension Set Entry" temporary;
+        DimSetEntry: Record "Dimension Set Entry";
+        DimMgt: Codeunit DimensionManagement;
+        lRec_DimValue: Record "Dimension Value";
+        GLAccount: Record "G/L Account";
+        DimSetIDFilter: TextBuilder;
+        DimSetIDFilterPage: Page "Dimension Set ID Filter";
+        DimFilter: Text;
+        DimensionMgt: Codeunit DimensionManagement;
+        DimFilterList: List of [Integer];
+        DimIDFilter: Integer;
 
+    begin
+        TempDimensionSetIDFilterLine.DeleteAll();
+        SourceDim.SetRange("EL Code", EliminationRuleLine."EL Code");
+        SourceDim.SetRange("EL Line No.", EliminationRuleLine."EL Line No.");
+        if not SourceDim.FindSet() then
+            exit;
         repeat
-            DimensionSetEntry.Reset();
-            DimensionSetEntry.SetRange("Dimension Set ID", DimensionSetID);
-            DimensionSetEntry.SetRange("Dimension Code", ElimSourceDim."Dimension Code");
-            if not DimensionSetEntry.FindFirst() then
-                exit(false);
+            BuildDimFilterList(DimFilter, DimFilterList);
+            TempGLAccount.Reset();
+            TempGLAccount.DeleteAll();
+            if EliminationRuleLine."Source Account" <> '' then begin
+                GLAccount.SetLoadFields("No.");
+                GLAccount.SetFilter("No.", EliminationRuleLine."Source Account");
+                if GLAccount.FindSet() then
+                    repeat
+                        foreach DimIDFilter in DimFilterList do begin
+                            TempGLAccount.Init();
+                            TempGLAccount."No." := GLAccount."No.";
+                            TempGLAccount."Dimension Set ID" := DimIDFilter;
+                            if not TempGLAccount.Insert() then;
+                        end;
+                    until GLAccount.Next() = 0;
+            end;
+        until SourceDim.Next() = 0;
 
-            if (ElimSourceDim."Dimension Value Code" <> '') and
-               (DimensionSetEntry."Dimension Value Code" <> ElimSourceDim."Dimension Value Code")
-            then
-                exit(false)
-            else
-                Exit(true);
-        until ElimSourceDim.Next() = 0;
-
-        exit(true);
     end;
 
-    // local procedure FindSwappedCounterpartDimSetID(SourceDimensionSetID: Integer; PairDimensionCode: Code[20]): Integer
-    // var
-    //     SourceDimEntry: Record "Dimension Set Entry";
-    //     CandidateDimEntry: Record "Dimension Set Entry";
-    //     CheckDimEntry: Record "Dimension Set Entry";
-    //     SwapDimCode1: Code[20];
-    //     SwapDimCode2: Code[20];
-    //     SwapDimValue1: Code[20];
-    //     SwapDimValue2: Code[20];
-    //     SwapDimCount: Integer;
-    //     CandidateDimensionSetID: Integer;
-    //     IsMatch: Boolean;
-    //     SourceDimCount: Integer;
-    //     CandidateDimCount: Integer;
-    // begin
-    //     if (SourceDimensionSetID = 0) or (PairDimensionCode = '') then
-    //         exit(0);
-
-    //     SourceDimEntry.SetRange("Dimension Set ID", SourceDimensionSetID);
-    //     if not SourceDimEntry.FindSet() then
-    //         exit(0);
-
-    //     repeat
-    //         SourceDimCount += 1;
-    //     until SourceDimEntry.Next() = 0;
-
-    //     SourceDimEntry.Reset();
-    //     SourceDimEntry.SetRange("Dimension Set ID", SourceDimensionSetID);
-    //     SourceDimEntry.SetFilter("Dimension Code", PairDimensionCode);
-    //     if SourceDimEntry.FindSet() then
-    //         repeat
-    //             SwapDimCount += 1;
-    //             if SwapDimCount = 1 then begin
-    //                 SwapDimCode1 := SourceDimEntry."Dimension Code";
-    //                 SwapDimValue1 := SourceDimEntry."Dimension Value Code";
-    //             end else
-    //                 if SwapDimCount = 2 then begin
-    //                     SwapDimCode2 := SourceDimEntry."Dimension Code";
-    //                     SwapDimValue2 := SourceDimEntry."Dimension Value Code";
-    //                 end else
-    //                     exit(0);
-    //         until SourceDimEntry.Next() = 0;
-
-    //     // Need exactly 2 dimensions in pair filter (e.g. DEPT|PROJECT) to perform swap.
-    //     if (SwapDimCount <> 2) or (SwapDimCode1 = '') or (SwapDimCode2 = '') then
-    //         exit(0);
-
-    //     CandidateDimEntry.SetCurrentKey("Dimension Code", "Dimension Value Code");
-    //     CandidateDimEntry.SetRange("Dimension Code", SwapDimCode1);
-    //     CandidateDimEntry.SetRange("Dimension Value Code", SwapDimValue2);
-    //     if not CandidateDimEntry.FindSet() then
-    //         exit(0);
-
-    //     repeat
-    //         CandidateDimensionSetID := CandidateDimEntry."Dimension Set ID";
-    //         IsMatch := true;
-
-    //         CheckDimEntry.Reset();
-    //         CheckDimEntry.SetRange("Dimension Set ID", CandidateDimensionSetID);
-    //         CheckDimEntry.SetRange("Dimension Code", SwapDimCode2);
-    //         if not CheckDimEntry.FindFirst() then
-    //             IsMatch := false
-    //         else
-    //             if CheckDimEntry."Dimension Value Code" <> SwapDimValue1 then
-    //                 IsMatch := false;
-
-    //         if IsMatch then begin
-    //             SourceDimEntry.Reset();
-    //             SourceDimEntry.SetRange("Dimension Set ID", SourceDimensionSetID);
-    //             if SourceDimEntry.FindSet() then
-    //                 repeat
-    //                     CheckDimEntry.Reset();
-    //                     CheckDimEntry.SetRange("Dimension Set ID", CandidateDimensionSetID);
-    //                     CheckDimEntry.SetRange("Dimension Code", SourceDimEntry."Dimension Code");
-    //                     if not CheckDimEntry.FindFirst() then
-    //                         IsMatch := false
-    //                     else
-    //                         if SourceDimEntry."Dimension Code" = SwapDimCode1 then begin
-    //                             if CheckDimEntry."Dimension Value Code" <> SwapDimValue2 then
-    //                                 IsMatch := false;
-    //                         end else
-    //                             if SourceDimEntry."Dimension Code" = SwapDimCode2 then begin
-    //                                 if CheckDimEntry."Dimension Value Code" <> SwapDimValue1 then
-    //                                     IsMatch := false;
-    //                             end else
-    //                                 if CheckDimEntry."Dimension Value Code" <> SourceDimEntry."Dimension Value Code" then
-    //                                     IsMatch := false;
-    //                 until (SourceDimEntry.Next() = 0) or (not IsMatch);
-    //         end;
-
-    //         if IsMatch then begin
-    //             CheckDimEntry.Reset();
-    //             CheckDimEntry.SetRange("Dimension Set ID", CandidateDimensionSetID);
-    //             CandidateDimCount := CheckDimEntry.Count();
-    //             if SourceDimCount = CandidateDimCount then
-    //                 exit(CandidateDimensionSetID);
-    //         end;
-    //     until CandidateDimEntry.Next() = 0;
-
-    //     exit(0);
-    // end;
-
-    local procedure GetPeriodStartDate(InputPostingDate: Date; CalculationPeriod: Option Day,Week,Month,Quarter,Year,"Accounting Period"): Date
-    begin
-        case CalculationPeriod of
-            CalculationPeriod::Day:
-                exit(InputPostingDate);
-            CalculationPeriod::Week:
-                exit(CalcDate('<-CW>', InputPostingDate));
-            CalculationPeriod::Month:
-                exit(CalcDate('<-CM>', InputPostingDate));
-            CalculationPeriod::Quarter:
-                exit(CalcDate('<-CQ>', InputPostingDate));
-            CalculationPeriod::Year:
-                exit(CalcDate('<-CY>', InputPostingDate));
-            CalculationPeriod::"Accounting Period":
-                exit(CalcDate('<-CM>', InputPostingDate));
-        end;
-
-        exit(InputPostingDate);
-    end;
 
     local procedure ValidateDate(InputPostingDate: Date; CalculationPeriod: Option Day,Week,Month,Quarter,Year,"Accounting Period") ForecastDate: Date
     var

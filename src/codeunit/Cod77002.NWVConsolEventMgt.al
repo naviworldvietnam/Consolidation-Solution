@@ -61,4 +61,40 @@ codeunit 77002 "NWV Consol. Event Mgt."
                 end;
             end;
     end;
+
+    [EventSubscriber(ObjectType::Table, Database::"Gen. Journal Line", 'OnAfterInsertEvent', '', false, false)]
+    local procedure UpdateEntityDimAfterInsertConsolidateJournalLine(var Rec: Record "Gen. Journal Line")
+    var
+        lRec_SourceCodeSetup: Record "Source Code Setup";
+        lRec_DimCorrectionChange: Record "Dim Correction Change";
+        lRec_DimensionCorrection: Record "Dimension Correction";
+        lCU_DimensionCorrectionMgt: Codeunit "Dimension Correction Mgt";
+        lRec_ConsolidateSetup: Record "NWV Consolidate Setup";
+        lRec_DimCorrectionChange2: Record "Dim Correction Change";
+        DimEntryNo: Integer;
+        lRec_GLSetup: Record "General Ledger Setup";
+    begin
+        lRec_SourceCodeSetup.Get();
+        lRec_ConsolidateSetup.Get();
+        lRec_ConsolidateSetup.TestField("NWV Entity Code");
+        if (Rec."System-Created Entry" = true) and (Rec."Source Code" = lRec_SourceCodeSetup.Consolidation) then begin
+            lRec_GLSetup.Get();
+            case lRec_ConsolidateSetup."NWV Entity Code" of
+                lRec_GLSetup."Global Dimension 1 Code":
+                    begin
+                        if Rec."Shortcut Dimension 1 Code" = '' then begin
+                            Rec.Validate("Shortcut Dimension 1 Code", Rec."Business Unit Code");
+                            Rec.Modify;
+                        end;
+                    end;
+                lRec_GLSetup."Global Dimension 2 Code":
+                    begin
+                        if Rec."Shortcut Dimension 2 Code" = '' then begin
+                            Rec.Validate("Shortcut Dimension 2 Code", Rec."Business Unit Code");
+                            Rec.Modify;
+                        end;
+                    end;
+            end;
+        end;
+    end;
 }

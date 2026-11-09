@@ -45,7 +45,7 @@ page 77011 "NWV Get IC Inventory API"
                 {
 
                 }
-                field(entity; gEntity)
+                field(entity; gEntityCode)
                 {
 
                 }
@@ -61,11 +61,15 @@ page 77011 "NWV Get IC Inventory API"
                 {
                     Caption = 'Entity Filter';
                 }
+                field(postingdatefilter; Rec."Document Date")
+                {
+                    Caption = 'Posting Date Filter';
+                }
                 field(itemno; Rec."Item No.")
                 {
 
                 }
-                field(endingqty; Rec."Remaining Quantity")
+                field(endingqty; Rec."Remaining Qty. By Date")
                 {
 
                 }
@@ -134,8 +138,11 @@ page 77011 "NWV Get IC Inventory API"
         gBU: Code[20];
         gICPartnerCode: Code[20];
         gProductCategory: Code[20];
-        gEntity: Code[20];
+
+        gStartDate, gEndDate : Date;
+        gEntityCode: Code[20];
         gEntityCodeParam: Code[20];
+        gPostingDateParam: Date;
         gEntityDimFieldNo: Integer;
         gEndingQty: Decimal;
         gEndingInvValue: Decimal;
@@ -156,100 +163,60 @@ page 77011 "NWV Get IC Inventory API"
         gLastItemFound: Boolean;
         gCostAmtExp, gCostAmtAct : Decimal;
         gSalesAmtExp, gSalesAmtAct : Decimal;
+        TempDimensionSetIDFilterLine: Record "Dimension Set ID Filter Line" temporary;
 
 
     trigger OnOpenPage()
     var
         lRec_Dimension: Record Dimension;
         lRec_GLSetup: Record "General Ledger Setup";
+        DimSetIDFilter: TextBuilder;
+        DimSetIDFilterPage: Page "Dimension Set ID Filter";
+
+        DimFilter: Text;
+        DimensionMgt: Codeunit DimensionManagement;
+        DimFilterList: List of [Integer];
+        DimIDFilter: Text;
+        Temp: Text;
     begin
         Rec.SetLoadFields("Entry No.", "Posting Date", "Location Code", "Item No.", "Remaining Quantity", "Entry Type", "Global Dimension 1 Code", "Global Dimension 2 Code", "Source No.");
 
         gICPartnerCodeParam := CopyStr(Rec.GetFilter("Global Dimension 1 Code"), 1, MaxStrLen(gICPartnerCodeParam));
         gProductCategoryParam := CopyStr(Rec.GetFilter("Global Dimension 2 Code"), 1, MaxStrLen(gProductCategoryParam));
         gEntityCodeParam := CopyStr(Rec.GetFilter("Source No."), 1, MaxStrLen(gEntityCodeParam));
+        if Rec.GetFilter("Posting Date") <> '' then
+            gPostingDateParam := Rec.GetRangeMax("Posting Date");
+        GetMonthPeriod(gPostingDateParam, gStartDate, gEndDate);
         Rec.SetRange("Global Dimension 1 Code");
         Rec.SetRange("Global Dimension 2 Code");
         Rec.SetRange("Source No.");
+        Rec.SetRange("Posting Date");
 
-        Rec.SetRange("Entry Type", Rec."Entry Type"::Purchase);
+        // Rec.SetRange("Entry Type", Rec."Entry Type"::Purchase);
 
         // Resolve once which dimension "column" holds the IC Partner Code (invariant for the whole request).
         if gICPartnerCodeParam <> '' then begin
-            lRec_Dimension.SetRange(Code, gICPartnerCodeParam);
-            if lRec_Dimension.FindFirst() then begin
-                lRec_GLSetup.Get();
-                case lRec_Dimension.Code of
-                    lRec_GLSetup."Global Dimension 1 Code":
-                        begin
-                            Rec.SetFilter("Global Dimension 1 Code", '<>%1', '');
-                            gICDimFieldNo := 1;
-                        end;
-                    lRec_GLSetup."Global Dimension 2 Code":
-                        begin
-                            Rec.SetFilter("Global Dimension 2 Code", '<>%1', '');
-                            gICDimFieldNo := 2;
-                        end;
-                    lRec_GLSetup."Shortcut Dimension 3 Code":
-                        begin
-                            Rec.SetFilter("Shortcut Dimension 3 Code", '<>%1', '');
-                            gICDimFieldNo := 3;
-                        end;
-                    lRec_GLSetup."Shortcut Dimension 4 Code":
-                        begin
-                            Rec.SetFilter("Shortcut Dimension 4 Code", '<>%1', '');
-                            gICDimFieldNo := 4;
-                        end;
-                    lRec_GLSetup."Shortcut Dimension 5 Code":
-                        begin
-                            Rec.SetFilter("Shortcut Dimension 5 Code", '<>%1', '');
-                            gICDimFieldNo := 5;
-                        end;
-                    lRec_GLSetup."Shortcut Dimension 6 Code":
-                        begin
-                            Rec.SetFilter("Shortcut Dimension 6 Code", '<>%1', '');
-                            gICDimFieldNo := 6;
-                        end;
-                    lRec_GLSetup."Shortcut Dimension 7 Code":
-                        begin
-                            Rec.SetFilter("Shortcut Dimension 7 Code", '<>%1', '');
-                            gICDimFieldNo := 7;
-                        end;
-                    lRec_GLSetup."Shortcut Dimension 8 Code":
-                        begin
-                            Rec.SetFilter("Shortcut Dimension 8 Code", '<>%1', '');
-                            gICDimFieldNo := 8;
-                        end;
-                end;
+            DimSetIDFilterPage.SetTempDimensionSetIDFilterLine(TempDimensionSetIDFilterLine);
+            TempDimensionSetIDFilterLine.Code := '';
+            TempDimensionSetIDFilterLine."Dimension Code" := gICPartnerCodeParam; //Dim Code
+            TempDimensionSetIDFilterLine.SetDimensionValueFilter('<>''''');
+
+
+            DimSetIDFilterPage.GetTempDimensionSetIDFilterLine(TempDimensionSetIDFilterLine);
+            TempDimensionSetIDFilterLine.Reset();
+            if not TempDimensionSetIDFilterLine.IsEmpty() then begin
+                GetDimSetIDsForFilter(DimensionMgt);
+                DimFilter := DimensionMgt.GetDimSetFilter();
+                if DimFilter = '' then
+                    DimFilter := '0&<>0';
             end;
+            BuildDimFilterList(DimFilter, DimFilterList);
+            DimIDFilter := DimFilterListToText(DimFilterList);
+            Rec.SetFilter("Dimension Set ID", DimIDFilter);
         end;
 
-        // Resolve once which dimension "column" holds the Entity Code (invariant for the whole request).
-        if gEntityCodeParam <> '' then begin
-            lRec_Dimension.Reset();
-            lRec_Dimension.SetRange(Code, gEntityCodeParam);
-            if lRec_Dimension.FindFirst() then begin
-                lRec_GLSetup.Get();
-                case lRec_Dimension.Code of
-                    lRec_GLSetup."Global Dimension 1 Code":
-                        gEntityDimFieldNo := 1;
-                    lRec_GLSetup."Global Dimension 2 Code":
-                        gEntityDimFieldNo := 2;
-                    lRec_GLSetup."Shortcut Dimension 3 Code":
-                        gEntityDimFieldNo := 3;
-                    lRec_GLSetup."Shortcut Dimension 4 Code":
-                        gEntityDimFieldNo := 4;
-                    lRec_GLSetup."Shortcut Dimension 5 Code":
-                        gEntityDimFieldNo := 5;
-                    lRec_GLSetup."Shortcut Dimension 6 Code":
-                        gEntityDimFieldNo := 6;
-                    lRec_GLSetup."Shortcut Dimension 7 Code":
-                        gEntityDimFieldNo := 7;
-                    lRec_GLSetup."Shortcut Dimension 8 Code":
-                        gEntityDimFieldNo := 8;
-                end;
-            end;
-        end;
+        Rec.SetRange("Posting Date", gStartDate, gEndDate);
+        Rec.SetFilter("Date Filter", '..%1', gEndDate);
 
         //Fiter Dimension Code Mapping <> ''
         FindDimensionMapping(gICPartnerCodeParam, gProductCategoryParam);
@@ -259,6 +226,7 @@ page 77011 "NWV Get IC Inventory API"
     var
         lRec_Item: Record Item;
         lRec_ValueEntries: Record "Value Entry";
+        lRec_DimSetEntry: Record "Dimension Set Entry";
     begin
         Clear(gICPartnerCode);
         Clear(gInvPostGroup);
@@ -268,12 +236,13 @@ page 77011 "NWV Get IC Inventory API"
         clear(gConsValueAmount);
         Clear(gUnitCost);
         Clear(gProductCategory);
-        Clear(gEntity);
+        Clear(gEntityCode);
         Clear(gSalesAmtAct);
         Clear(gSalesAmtExp);
         Clear(gCostAmtAct);
         Clear(gCostAmtExp);
         Rec.CalcFields("Cost Amount (Actual)");
+        Rec.CalcFields("Remaining Qty. by Date");
         // gEndingInvValue := Rec."Cost Amount (Actual)";
 
         // Cache Item lookup: many entries share the same item.
@@ -289,8 +258,11 @@ page 77011 "NWV Get IC Inventory API"
 
         if gLastItemFound then begin
             gInvPostGroup := gLastItemInvPostGroup;
-            gUPIAmount := gEndingInvValue - (gLastItemUnitCost * Rec."Remaining Quantity");
-            gConsValueAmount := (gLastItemUnitCost * Rec."Remaining Quantity");
+            // gUPIAmount := gEndingInvValue - (gLastItemUnitCost * Rec."Remaining Quantity");
+            gUPIAmount := gEndingInvValue - (gLastItemUnitCost * Rec."Remaining Qty. by Date");
+            // gConsValueAmount := (gLastItemUnitCost * Rec."Remaining Quantity");
+            gConsValueAmount := (gLastItemUnitCost * Rec."Remaining Qty. by Date");
+
             // if Rec."Remaining Quantity" <> 0 then
             //     gUnitCost := gEndingInvValue / Rec."Remaining Quantity";
             lRec_ValueEntries.SetRange("Item Ledger Entry No.", Rec."Entry No.");
@@ -300,7 +272,8 @@ page 77011 "NWV Get IC Inventory API"
                 lRec_ValueEntries.CalcSums("Sales Amount (Actual)");
                 lRec_ValueEntries.CalcSums("Sales Amount (Expected)");
                 if rec.Quantity <> 0 then
-                    gEndingInvValue := (lRec_ValueEntries."Cost Amount (Actual)" * Rec."Remaining Quantity") / Rec.Quantity;
+                    // gEndingInvValue := (lRec_ValueEntries."Cost Amount (Actual)" * Rec."Remaining Quantity") / Rec.Quantity;
+                    gEndingInvValue := (lRec_ValueEntries."Cost Amount (Actual)" * Rec."Remaining Qty. by Date") / Rec.Quantity;
                 gUnitCost := lRec_ValueEntries."Cost per Unit";
                 gCostAmtAct := lRec_ValueEntries."Cost Amount (Actual)";
                 gCostAmtExp := lRec_ValueEntries."Cost Amount (Expected)";
@@ -310,83 +283,16 @@ page 77011 "NWV Get IC Inventory API"
         end;
         gProductCategory := GetProductCategory(gProductMapping, Rec."Global Dimension 2 Code");
 
-        //IC PARTNER CODE - only touch the resolved dimension column
-        case gICDimFieldNo of
-            1:
-                gICPartnerCode := Rec."Global Dimension 1 Code";
-            2:
-                gICPartnerCode := Rec."Global Dimension 2 Code";
-            3:
-                begin
-                    Rec.CalcFields("Shortcut Dimension 3 Code");
-                    gICPartnerCode := Rec."Shortcut Dimension 3 Code";
-                end;
-            4:
-                begin
-                    Rec.CalcFields("Shortcut Dimension 4 Code");
-                    gICPartnerCode := Rec."Shortcut Dimension 4 Code";
-                end;
-            5:
-                begin
-                    Rec.CalcFields("Shortcut Dimension 5 Code");
-                    gICPartnerCode := Rec."Shortcut Dimension 5 Code";
-                end;
-            6:
-                begin
-                    Rec.CalcFields("Shortcut Dimension 6 Code");
-                    gICPartnerCode := Rec."Shortcut Dimension 6 Code";
-                end;
-            7:
-                begin
-                    Rec.CalcFields("Shortcut Dimension 7 Code");
-                    gICPartnerCode := Rec."Shortcut Dimension 7 Code";
-                end;
-            8:
-                begin
-                    Rec.CalcFields("Shortcut Dimension 8 Code");
-                    gICPartnerCode := Rec."Shortcut Dimension 8 Code";
-                end;
-        end;
-        //IC PARTNER CODE +
-
-        //ENTITY - only touch the resolved dimension column
-        case gEntityDimFieldNo of
-            1:
-                gEntity := Rec."Global Dimension 1 Code";
-            2:
-                gEntity := Rec."Global Dimension 2 Code";
-            3:
-                begin
-                    Rec.CalcFields("Shortcut Dimension 3 Code");
-                    gEntity := Rec."Shortcut Dimension 3 Code";
-                end;
-            4:
-                begin
-                    Rec.CalcFields("Shortcut Dimension 4 Code");
-                    gEntity := Rec."Shortcut Dimension 4 Code";
-                end;
-            5:
-                begin
-                    Rec.CalcFields("Shortcut Dimension 5 Code");
-                    gEntity := Rec."Shortcut Dimension 5 Code";
-                end;
-            6:
-                begin
-                    Rec.CalcFields("Shortcut Dimension 6 Code");
-                    gEntity := Rec."Shortcut Dimension 6 Code";
-                end;
-            7:
-                begin
-                    Rec.CalcFields("Shortcut Dimension 7 Code");
-                    gEntity := Rec."Shortcut Dimension 7 Code";
-                end;
-            8:
-                begin
-                    Rec.CalcFields("Shortcut Dimension 8 Code");
-                    gEntity := Rec."Shortcut Dimension 8 Code";
-                end;
-        end;
-        //ENTITY +
+        //IC PARTNER CODE / ENTITY CODE - only touch the resolved dimension column
+        lRec_DimSetEntry.Reset;
+        lRec_DimSetEntry.SetRange("Dimension Set ID", Rec."Dimension Set ID");
+        if lRec_DimSetEntry.FindSet() then
+            repeat
+                if lRec_DimSetEntry."Dimension Code" = gICPartnerCodeParam then
+                    gICPartnerCode := lRec_DimSetEntry."Dimension Value Code";
+                if lRec_DimSetEntry."Dimension Code" = gEntityCodeParam then
+                    gEntityCode := lRec_DimSetEntry."Dimension Value Code";
+            until lRec_DimSetEntry.Next() = 0;
     end;
 
     local procedure GetProductCategory(pDimCode: code[20]; pDimValueBU: Code[20]): Code[20]
@@ -445,6 +351,67 @@ page 77011 "NWV Get IC Inventory API"
         end;
         //PROD CATEGORY +
 
+    end;
+
+    local procedure GetDimSetIDsForFilter(var DimensionMgt: Codeunit DimensionManagement)
+    begin
+        TempDimensionSetIDFilterLine.Reset();
+        TempDimensionSetIDFilterLine.SetRange(Code, '');
+        TempDimensionSetIDFilterLine.SetRange("Line No.", 1);
+        if TempDimensionSetIDFilterLine.FindSet() then
+            repeat
+                DimensionMgt.GetDimSetIDsForFilter(TempDimensionSetIDFilterLine."Dimension Code",
+                  TempDimensionSetIDFilterLine.GetDimensionValueFilter(
+                    TempDimensionSetIDFilterLine.Code, TempDimensionSetIDFilterLine."Dimension Code"));
+            until TempDimensionSetIDFilterLine.Next() = 0;
+    end;
+
+    local procedure BuildDimFilterList(DimFilter: Text; var DimFilterList: List of [Integer])
+    var
+        RemainingFilter: Text;
+        CurrentFilter: Text;
+        SeparatorPos: Integer;
+        DimSetID: Integer;
+    begin
+        Clear(DimFilterList);
+        RemainingFilter := DimFilter;
+
+        while RemainingFilter <> '' do begin
+            SeparatorPos := StrPos(RemainingFilter, '|');
+            if SeparatorPos = 0 then begin
+                CurrentFilter := RemainingFilter;
+                RemainingFilter := '';
+            end else begin
+                CurrentFilter := CopyStr(RemainingFilter, 1, SeparatorPos - 1);
+                RemainingFilter := CopyStr(RemainingFilter, SeparatorPos + 1);
+            end;
+
+            if (CurrentFilter <> '') and Evaluate(DimSetID, CurrentFilter) then
+                DimFilterList.Add(DimSetID);
+        end;
+    end;
+
+    local procedure DimFilterListToText(DimFilterList: List of [Integer]): Text
+    var
+        TextBuilder: TextBuilder;
+        DimSetID: Integer;
+    begin
+        foreach DimSetID in DimFilterList do begin
+            if TextBuilder.Length() > 0 then
+                TextBuilder.Append('|');
+            TextBuilder.Append(Format(DimSetID, 0, 9));
+        end;
+        exit(TextBuilder.ToText());
+    end;
+
+    local procedure GetMonthPeriod(pDate: Date; var pStartDate: Date; var pEndDate: Date)
+    begin
+        pStartDate := 0D;
+        pEndDate := 0D;
+        if pDate = 0D then
+            exit;
+        pStartDate := CalcDate('<-CM>', pDate);  // ngày đầu tháng
+        pEndDate := CalcDate('<CM>', pDate);     // ngày cuối tháng
     end;
 
 }

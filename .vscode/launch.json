@@ -17,22 +17,22 @@
             "enableSqlInformationDebugger": true
             ,"schemaUpdateMode": "ForceSync"
         }
-        // ,
-        // {
-        //     "name": "AIG Debug WS",
-        //     "type": "al",
-        //     "request": "attach",
-        //     "environmentType": "Sandbox",
-        //     "environmentName": "SANBOX_AIG_CONSOL",
-        //     "tenant": "48987b2b-9d93-4204-a7e4-f221ab46793f",
-        //     "breakOnError": "All",
-        //     "breakOnRecordWrite": "None",
-        //     "enableSqlInformationDebugger": true,
-        //     "enableLongRunningSqlStatements": true,
-        //     "longRunningSqlStatementsThreshold": 500,
-        //     "numberOfSqlStatements": 10,
-        //     "breakOnNext": "WebServiceClient",
-        //     "useMcpServerForDebugging": true
-        // }        
+        ,
+        {
+            "name": "AIG Debug WS",
+            "type": "al",
+            "request": "attach",
+            "environmentType": "Sandbox",
+            "environmentName": "SANBOX_AIG_CONSOL",
+            "tenant": "48987b2b-9d93-4204-a7e4-f221ab46793f",
+            "breakOnError": "All",
+            "breakOnRecordWrite": "None",
+            "enableSqlInformationDebugger": true,
+            "enableLongRunningSqlStatements": true,
+            "longRunningSqlStatementsThreshold": 500,
+            "numberOfSqlStatements": 10,
+            "breakOnNext": "WebServiceClient",
+            "useMcpServerForDebugging": true
+        }        
     ]
 }

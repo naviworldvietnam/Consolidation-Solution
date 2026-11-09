@@ -169,9 +169,9 @@ table 77008 "NWV IC Inv. Valuation UPI"
     trigger OnInsert()
     begin
         //NR07
-        // if (Rec.Entity = '') and (Rec."Business Unit Code" <> '') then begin
-        //     Rec.Entity := Rec."Business Unit Code";
-        // end;
+        if (Rec.Entity = '') and (Rec."Business Unit Code" <> '') then begin
+            Rec.Entity := Rec."Business Unit Code";
+        end;
         //NR07 +
     end;
 }
