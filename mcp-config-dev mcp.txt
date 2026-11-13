@@ -1,0 +1,10 @@
+"businesscentral": {
+  "url": "https://mcp.businesscentral.dynamics.com",
+  "type": "http",
+  "headers": {
+    "TenantId": "3b5ff753-4aa1-41c3-8a58-e148e35fa1ab",
+    "EnvironmentName": "SandboxVN",
+    "Company": "My Company",
+    "ConfigurationName": "DEV MCP"
+  }
+}
