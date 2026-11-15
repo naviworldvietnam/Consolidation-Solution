@@ -4,7 +4,7 @@
   "headers": {
     "TenantId": "3b5ff753-4aa1-41c3-8a58-e148e35fa1ab",
     "EnvironmentName": "SandboxVN",
-    "Company": "My Company",
+    "Company": "Wave2_2026",
     "ConfigurationName": "DEV MCP"
   }
 }

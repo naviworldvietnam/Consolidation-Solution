@@ -1,36 +1,35 @@
 {
     "version": "0.2.0",
     "configurations": [
-                // {
-        //     "name": "SandboxVN",
-        //     "request": "launch",
-        //     "type": "al",
-        //     "environmentType": "Sandbox",
-        //     "environmentName": "SandboxVN",
-        //     "tenant": "3b5ff753-4aa1-41c3-8a58-e148e35fa1ab",
-        //     "startupObjectId": 22,            
-        //     "startupObjectType": "Page",
-        //     "breakOnError": "All",
-        //     "launchBrowser": true,
-        //     "enableLongRunningSqlStatements": true,
-        //     "enableSqlInformationDebugger": true
-        //     ,"schemaUpdateMode": "ForceSync"
-        // }
-        {
-            "name": "AIG COSL",
+                {
+            "name": "SandboxVN",
             "request": "launch",
             "type": "al",
             "environmentType": "Sandbox",
-            "environmentName": "SANBOX_AIG_CONSOL",
-            "tenant": "48987b2b-9d93-4204-a7e4-f221ab46793f",
-            "startupObjectId": 22,
-            "startupCompany": "AIG CONSOL",
+            "environmentName": "SandboxVN",
+            "tenant": "3b5ff753-4aa1-41c3-8a58-e148e35fa1ab",
+            "startupObjectId": 22,            
             "startupObjectType": "Page",
             "breakOnError": "All",
             "launchBrowser": true,
             "enableLongRunningSqlStatements": true,
             "enableSqlInformationDebugger": true
         }
+        // {
+        //     "name": "AIG COSL",
+        //     "request": "launch",
+        //     "type": "al",
+        //     "environmentType": "Sandbox",
+        //     "environmentName": "SANBOX_AIG_CONSOL",
+        //     "tenant": "48987b2b-9d93-4204-a7e4-f221ab46793f",
+        //     "startupObjectId": 22,
+        //     "startupCompany": "AIG CONSOL",
+        //     "startupObjectType": "Page",
+        //     "breakOnError": "All",
+        //     "launchBrowser": true,
+        //     "enableLongRunningSqlStatements": true,
+        //     "enableSqlInformationDebugger": true
+        // }
         // ,
         // {
         //     "name": "AIG Debug WS",
