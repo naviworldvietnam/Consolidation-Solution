@@ -109,6 +109,17 @@ table 77001 "NWV Consolidate Setup"
             DataClassification = CustomerContent;
         }
         //NR07 +
+        field(33; "NWV GM Calculation Type"; Option)
+        {
+            Caption = 'GM Calculation Type';
+            DataClassification = CustomerContent;
+            OptionMembers = "Month to Date","Year to Date";
+        }
+        field(34; "NWV Incl. Transfer/Posi. Adj."; Boolean)
+        {
+            Caption = 'Included Transfer, Positive Adjmt';
+            DataClassification = CustomerContent;
+        }
     }
     keys
     {

@@ -101,7 +101,7 @@ table 77008 "NWV IC Inv. Valuation UPI"
         field(20; "% GM"; Decimal)
         {
             Caption = '% GM';
-            DecimalPlaces = 2;
+            DecimalPlaces = 0 : 18;
         }
         field(21; "Product Category"; Code[20])
         {
@@ -151,6 +151,16 @@ table 77008 "NWV IC Inv. Valuation UPI"
             Editable = false;
         }
         //NR04 +
+        field(32; "AVG Unit Cost"; Decimal)
+        {
+            Caption = 'Avg. UnitCost';
+            DecimalPlaces = 0 : 2;
+        }
+        field(33; "AVG Cost Amount"; Decimal)
+        {
+            Caption = 'Avg. Cost Amount';
+            DecimalPlaces = 0 : 2;
+        }
 
     }
 

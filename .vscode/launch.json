@@ -1,6 +1,22 @@
 {
     "version": "0.2.0",
     "configurations": [
+         {
+            "name": "AIG_CONSOL_20261203",
+            "request": "launch",
+            "type": "al",
+            "environmentType": "Sandbox",
+            "environmentName": "AIG_CONSOL_20261203",
+            "tenant": "48987b2b-9d93-4204-a7e4-f221ab46793f",
+            "startupObjectId": 22,
+            "startupCompany": "AIG_CONSOL",
+            "startupObjectType": "Page",
+            "breakOnError": "All",
+            "launchBrowser": true,
+            "enableLongRunningSqlStatements": true,
+            "enableSqlInformationDebugger": true
+            // ,"schemaUpdateMode": "ForceSync"
+        },
         {
             "name": "AIG COSL",
             "request": "launch",
@@ -15,7 +31,7 @@
             "launchBrowser": true,
             "enableLongRunningSqlStatements": true,
             "enableSqlInformationDebugger": true
-            ,"schemaUpdateMode": "ForceSync"
+            // ,"schemaUpdateMode": "ForceSync"
         }
         ,
         {

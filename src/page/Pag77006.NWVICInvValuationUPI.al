@@ -131,6 +131,14 @@ page 77006 "NWV IC Inv. Valuation UPI"
                 {
                     ApplicationArea = All;
                 }
+                field("AVG Unit Cost"; Rec."AVG Unit Cost")
+                {
+                    ApplicationArea = All;
+                }
+                field("AVG Cost Amount"; Rec."AVG Cost Amount")
+                {
+                    ApplicationArea = All;
+                }
             }
         }
     }
@@ -191,6 +199,7 @@ page 77006 "NWV IC Inv. Valuation UPI"
         Parameters: Page "NWV Get IC Inv. Parameters";
         ImportedCount: Integer;
         BusinessUnitCount: Integer;
+        CurrentImportedCount: Integer;
         Valuation: Record "NWV IC Inv. Valuation UPI";
         ToDate: Date;
         ICPartnerCode: Code[20];
@@ -198,6 +207,7 @@ page 77006 "NWV IC Inv. Valuation UPI"
         EntityCode: Code[20];
         EntryType: Enum "NWV IC Inv. Calculate";
         lRec_UserSetup: Record "User Setup";
+        lLastMonth: Date;
     begin
         BusinessUnitList.LookupMode(true);
         if BusinessUnitList.RunModal() <> Action::LookupOK then
@@ -212,6 +222,7 @@ page 77006 "NWV IC Inv. Valuation UPI"
             Error('Posting Date is not within your range of allowed posting dates.');
 
         Parameters.GetParameters(ToDate, ICPartnerCode, ProductCategory, EntityCode, EntryType);
+        lLastMonth := CalcDate('<-CM-1D>', ToDate);
 
         if not BusinessUnit.FindSet() then
             Error(NoBusinessUnitErr);
@@ -220,7 +231,13 @@ page 77006 "NWV IC Inv. Valuation UPI"
             Valuation.SetFilter("Business Unit Code", BusinessUnit.Code);
             Valuation.SetFilter("Posting Date", '<=%1', ToDate);
             Valuation.DeleteAll();
-            ImportedCount += ImportBusinessUnitInventory(BusinessUnit, ToDate, ICPartnerCode, ProductCategory, EntityCode, EntryType);
+            CurrentImportedCount := ImportBusinessUnitInventory(BusinessUnit, ToDate, ICPartnerCode, ProductCategory, EntityCode, EntryType);
+            ImportedCount += CurrentImportedCount;
+            if (EntryType = EntryType::"IC Purchases & Sales") or
+                (EntryType = EntryType::"IC Purchases") then begin
+                CurrentImportedCount := ImportBusinessUnitInventory(BusinessUnit, lLastMonth, ICPartnerCode, ProductCategory, EntityCode, EntryType::"Remaining IC Inventory");
+                ImportedCount += CurrentImportedCount;
+            end;
             BusinessUnitCount += 1;
         until BusinessUnit.Next() = 0;
 
@@ -247,7 +264,7 @@ page 77006 "NWV IC Inv. Valuation UPI"
         ImportXmlPort.Import();
     end;
 
-    local procedure ImportBusinessUnitInventory(BusinessUnit: Record "Business Unit"; pToDate: Date; pICPartnerCode: Code[20]; pProductCategory: Code[20]; pEntityCode: Code[20]; pEntryType: Enum "NWV IC Inv. Calculate") ImportedCount: Integer
+    local procedure ImportBusinessUnitInventory(BusinessUnit: Record "Business Unit"; pToDate: Date; pICPartnerCode: Code[20]; pProductCategory: Code[20]; pEntityCode: Code[20]; pEntryType: Enum "NWV IC Inv. Calculate"): Integer
     var
         HttpClient: HttpClient;
         RequestMsg: HttpRequestMessage;
@@ -262,6 +279,7 @@ page 77006 "NWV IC Inv. Valuation UPI"
         AccessToken: SecretText;
         LineNo: Integer;
         LineCount: Integer;
+        ImportedCount: Integer;
     begin
         // Get OAuth token
         AccessToken := GetAccessToken(BusinessUnit);
@@ -309,12 +327,15 @@ page 77006 "NWV IC Inv. Valuation UPI"
             end;
         end else
             Error('Failed to send HTTP request');
+
+        exit(ImportedCount);
     end;
 
     local procedure BuildFilter(ToDate: Date; ICPartnerCode: Code[20]; ProductCategory: Code[20]; EntityCode: Code[20]; EntryType: Enum "NWV IC Inv. Calculate"): Text
     var
         FilterExpr: Text;
         DateFmt: Label '<Year4>-<Month,2>-<Day,2>';
+        lRec_ConsSetup: Record "NWV Consolidate Setup";
     begin
         if ToDate <> 0D then
             FilterExpr := StrSubstNo('postingdate le %1', Format(ToDate, 0, DateFmt));
@@ -336,25 +357,34 @@ page 77006 "NWV IC Inv. Valuation UPI"
                 FilterExpr += ' and ';
             FilterExpr += StrSubstNo('entityfilter eq ''%1''', EntityCode);
         end;
-
+        lRec_ConsSetup.Get();
         case EntryType of
             EntryType::"Remaining IC Inventory":
                 begin
                     if FilterExpr <> '' then
                         FilterExpr += ' and ';
-                    FilterExpr += 'entrytype eq ''Purchase'' and endingqty ne 0';
+                    if lRec_ConsSetup."NWV Incl. Transfer/Posi. Adj." then
+                        FilterExpr += '(entrytype eq ''Purchase'' or entrytype eq ''Transfer'' or entrytype eq ''Positive Adjmt.'') and endingqty ne 0 and sourceType eq 0'
+                    else
+                        FilterExpr += 'entrytype eq ''Purchase'' and endingqty ne 0 and sourceType eq 0';
                 end;
             EntryType::"IC Purchases":
                 begin
                     if FilterExpr <> '' then
                         FilterExpr += ' and ';
-                    FilterExpr += 'entrytype eq ''Purchase''';
+                    if lRec_ConsSetup."NWV Incl. Transfer/Posi. Adj." then
+                        FilterExpr += '(entrytype eq ''Purchase'' or entrytype eq ''Transfer'' or entrytype eq ''Positive Adjmt.'') and sourceType eq 1'
+                    else
+                        FilterExpr += 'entrytype eq ''Purchase'' and sourceType eq 1';
                 end;
             EntryType::"IC Purchases & Sales":
                 begin
                     if FilterExpr <> '' then
                         FilterExpr += ' and ';
-                    FilterExpr += '(entrytype eq ''Purchase'' or entrytype eq ''Sale'')';
+                    if lRec_ConsSetup."NWV Incl. Transfer/Posi. Adj." then
+                        FilterExpr += '(entrytype eq ''Purchase'' or entrytype eq ''Sale'' or entrytype eq ''Transfer'' or entrytype eq ''Positive Adjmt.'') and sourceType eq 2'
+                    else
+                        FilterExpr += '(entrytype eq ''Purchase'' or entrytype eq ''Sale'') and sourceType eq 2';
                 end;
         end;
 
@@ -415,7 +445,9 @@ page 77006 "NWV IC Inv. Valuation UPI"
 
         lICRevenue_Amt: Decimal;
         lICCOGS_Amt: Decimal;
+        StartDate: Date;
     begin
+        StartDate := CalcDate('<-CM>', pToDate);
         lRec_ConsSetup.Get();
         Valuation.Init();
 
@@ -455,12 +487,20 @@ page 77006 "NWV IC Inv. Valuation UPI"
         Valuation."Quantity" := GetJsonDecimal(LineObject, 'quantity');
         //NR04 +
 
+        //hieu Nguyen update design 02/12/2026
+        Valuation."AVG Unit Cost" := GetJsonDecimal(LineObject, 'avgunitcost');
+        Valuation."AVG Cost Amount" := GetJsonDecimal(LineObject, 'avgcostamount');
+        //
+
         //IC Revenue
         lRec_ConsSetup.TestField("IC Revenue");
         lRec_ConsSetup.TestField("IC COGS");
         Clear(lRec_GLEntries);
         lRec_GLEntries.SetLoadFields(Amount);
-        lRec_GLEntries.SetFilter("Posting Date", '<=%1', pToDate);
+        if lRec_ConsSetup."NWV GM Calculation Type" = lRec_ConsSetup."NWV GM Calculation Type"::"Month to Date" then
+            lRec_GLEntries.SetRange("Posting Date", StartDate, pToDate)
+        else
+            lRec_GLEntries.SetFilter("Posting Date", '<=%1', pToDate);
         lRec_GLEntries.SetFilter("G/L Account No.", lRec_ConsSetup."IC Revenue");
         lRec_GLEntries.SetRange("Global Dimension 1 Code", Valuation."Business Unit Code");
         lRec_GLEntries.SetRange("Business Unit Code", Valuation."IC Partner Code");
@@ -473,7 +513,10 @@ page 77006 "NWV IC Inv. Valuation UPI"
         //IC COGS
         Clear(lRec_GLEntries);
         lRec_GLEntries.SetLoadFields(Amount);
-        lRec_GLEntries.SetFilter("Posting Date", '<=%1', pToDate);
+        if lRec_ConsSetup."NWV GM Calculation Type" = lRec_ConsSetup."NWV GM Calculation Type"::"Month to Date" then
+            lRec_GLEntries.SetRange("Posting Date", StartDate, pToDate)
+        else
+            lRec_GLEntries.SetFilter("Posting Date", '<=%1', pToDate);
         lRec_GLEntries.SetFilter("G/L Account No.", lRec_ConsSetup."IC COGS");
         lRec_GLEntries.SetRange("Global Dimension 1 Code", Valuation."Business Unit Code");
         lRec_GLEntries.SetRange("Business Unit Code", Valuation."IC Partner Code");
@@ -485,10 +528,12 @@ page 77006 "NWV IC Inv. Valuation UPI"
 
 
         if lICRevenue_Amt <> 0 then
-            Valuation."% GM" := Round(((lICRevenue_Amt - lICCOGS_Amt) / lICRevenue_Amt) * 100, 2);
+            Valuation."% GM" := Round(((lICRevenue_Amt - lICCOGS_Amt) / lICRevenue_Amt) * 100, 0.01);
 
-        Valuation."UPI Amount" := Valuation."Ending Inventory Value" * (Valuation."% GM" / 100);
+        // Valuation."UPI Amount" := Valuation."Ending Inventory Value" * (Valuation."% GM" / 100);
         //Chỉnh sửa theo design mới
+        Valuation."UPI Amount" := Valuation."AVG Cost Amount" * (Valuation."% GM" / 100);
+
         if lRec_ConsInvGroup.Get(Valuation."Inventory Posting Group") then
             Valuation."Consol-Inventory G/L Account" := lRec_ConsInvGroup."Inventory G/L Account";
         // if Valuation."Product Category" <> '' then begin
@@ -499,6 +544,28 @@ page 77006 "NWV IC Inv. Valuation UPI"
         //Chỉnh sửa theo design mới +
         Valuation."Automatic (Y/N)" := true;
         Valuation.Insert(true);
+        ApplyCustomGrossMargin(Valuation);
+    end;
+
+    local procedure ApplyCustomGrossMargin(var Valuation: Record "NWV IC Inv. Valuation UPI")
+    var
+        GrossMargin: Record "NWV Consol Gross Margin";
+    begin
+        if Valuation."Posting Date" = 0D then
+            exit;
+
+        GrossMargin.SetLoadFields("Custom % GM");
+        GrossMargin.SetRange(Year, Date2DMY(Valuation."Posting Date", 3));
+        GrossMargin.SetRange(Month, Date2DMY(Valuation."Posting Date", 2));
+        GrossMargin.SetRange("Business Unit Code", Valuation."Business Unit Code");
+        GrossMargin.SetRange("IC Partner Code", Valuation."IC Partner Code");
+        GrossMargin.SetRange("Product Category", Valuation."Product Category");
+        GrossMargin.SetFilter("Custom % GM", '<>0');
+        if GrossMargin.FindFirst() then begin
+            Valuation."% GM" := GrossMargin."Custom % GM";
+            Valuation."UPI Amount" := Valuation."Ending Inventory Value" * (Valuation."% GM" / 100);
+            Valuation.Modify(true);
+        end;
     end;
 
     local procedure GetJsonText(JObject: JsonObject; PropertyName: Text): Text

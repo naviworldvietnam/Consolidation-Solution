@@ -125,13 +125,29 @@ page 77011 "NWV Get IC Inventory API"
                 {
 
                 }
+                field(sourceType; Rec."Source Type")
+                {
+                    ApplicationArea = All;
+                    //0: Remaining IC Inventory
+                    //1: IC Purchases
+                    //2: IC Purchases & Sales
+                }
+                field(avgunitcost; gAvgUnitCost)
+                {
 
+                }
+                field(avgcostamount; gAvgCostAmount)
+                {
+
+                }
             }
         }
     }
 
 
     var
+        DimIDFilter: Text;
+        gSourceType: Enum "Analysis Source Type";
         gUPIAmount: Decimal;
         gInvPostGroup: Code[20];
         gItemLedEntry: Record "Item Ledger Entry";
@@ -164,6 +180,8 @@ page 77011 "NWV Get IC Inventory API"
         gCostAmtExp, gCostAmtAct : Decimal;
         gSalesAmtExp, gSalesAmtAct : Decimal;
         TempDimensionSetIDFilterLine: Record "Dimension Set ID Filter Line" temporary;
+        gEndingInvoicedValue, gEndingInvoicedQty : Decimal;
+        gAvgUnitCost, gAvgCostAmount : Decimal;
 
 
     trigger OnOpenPage()
@@ -176,7 +194,7 @@ page 77011 "NWV Get IC Inventory API"
         DimFilter: Text;
         DimensionMgt: Codeunit DimensionManagement;
         DimFilterList: List of [Integer];
-        DimIDFilter: Text;
+
         Temp: Text;
     begin
         Rec.SetLoadFields("Entry No.", "Posting Date", "Location Code", "Item No.", "Remaining Quantity", "Entry Type", "Global Dimension 1 Code", "Global Dimension 2 Code", "Source No.");
@@ -184,13 +202,17 @@ page 77011 "NWV Get IC Inventory API"
         gICPartnerCodeParam := CopyStr(Rec.GetFilter("Global Dimension 1 Code"), 1, MaxStrLen(gICPartnerCodeParam));
         gProductCategoryParam := CopyStr(Rec.GetFilter("Global Dimension 2 Code"), 1, MaxStrLen(gProductCategoryParam));
         gEntityCodeParam := CopyStr(Rec.GetFilter("Source No."), 1, MaxStrLen(gEntityCodeParam));
+        gSourceType := Rec.GetRangeMin("Source Type");
         if Rec.GetFilter("Posting Date") <> '' then
             gPostingDateParam := Rec.GetRangeMax("Posting Date");
         GetMonthPeriod(gPostingDateParam, gStartDate, gEndDate);
+
         Rec.SetRange("Global Dimension 1 Code");
         Rec.SetRange("Global Dimension 2 Code");
         Rec.SetRange("Source No.");
         Rec.SetRange("Posting Date");
+        Rec.SetRange("Source Type");
+
 
         // Rec.SetRange("Entry Type", Rec."Entry Type"::Purchase);
 
@@ -214,10 +236,21 @@ page 77011 "NWV Get IC Inventory API"
             DimIDFilter := DimFilterListToText(DimFilterList);
             Rec.SetFilter("Dimension Set ID", DimIDFilter);
         end;
+        case gSourceType of
+            gSourceType::" ":  //0: Remaining IC Inventory
+                begin
+                    Rec.SetFilter("Date Filter", '..%1', gEndDate);
+                end;
+            gSourceType::Customer, gSourceType::Vendor:
+                //1: IC Purchases         
+                //2: IC Purchases & Sales
+                begin
+                    Rec.SetRange("Posting Date", gStartDate, gEndDate);
+                    Rec.SetFilter("Date Filter", '..%1', gEndDate);
+                end;
+        end;
 
-        Rec.SetRange("Posting Date", gStartDate, gEndDate);
-        Rec.SetFilter("Date Filter", '..%1', gEndDate);
-
+        // Rec.SetRange("Item No.", '12316900003');
         //Fiter Dimension Code Mapping <> ''
         FindDimensionMapping(gICPartnerCodeParam, gProductCategoryParam);
     end;
@@ -241,27 +274,39 @@ page 77011 "NWV Get IC Inventory API"
         Clear(gSalesAmtExp);
         Clear(gCostAmtAct);
         Clear(gCostAmtExp);
+        Clear(gEndingInvoicedQty);
+        clear(gEndingInvoicedValue);
+        gItemLedEntry.Reset();
         Rec.CalcFields("Cost Amount (Actual)");
-        Rec.CalcFields("Remaining Qty. by Date");
+        // Rec.SetRange("Posting Date", gStartDate, gEndDate);        
+        gItemLedEntry.SetRange("Item No.", Rec."Item No.");
+        gItemLedEntry.SetFilter("Dimension Set ID", DimIDFilter);
+        gItemLedEntry.SetRange("Posting Date", gStartDate, gEndDate);
+        gItemLedEntry.SetFilter("Date Filter", '..%1', gEndDate);
+        gItemLedEntry.CalcFields("Remaining Qty. by Date");
         // gEndingInvValue := Rec."Cost Amount (Actual)";
 
         // Cache Item lookup: many entries share the same item.
-        if (Rec."Item No." <> gLastItemNo) then begin
-            gLastItemNo := Rec."Item No.";
-            lRec_Item.SetLoadFields("Inventory Posting Group", "Unit Cost");
-            gLastItemFound := lRec_Item.Get(Rec."Item No.");
-            if gLastItemFound then begin
-                gLastItemInvPostGroup := lRec_Item."Inventory Posting Group";
-                gLastItemUnitCost := lRec_Item."Unit Cost";
-            end;
+        // if (Rec."Item No." <> gLastItemNo) then begin
+        gLastItemNo := Rec."Item No.";
+        lRec_Item.SetLoadFields("Inventory Posting Group", "Unit Cost");
+        gLastItemFound := lRec_Item.Get(Rec."Item No.");
+        if gLastItemFound then begin
+            gLastItemInvPostGroup := lRec_Item."Inventory Posting Group";
+            gLastItemUnitCost := lRec_Item."Unit Cost";
+            //Hieu Nguyen update 02/12/2026
+            CalculateEndingInvoicedValues(lRec_Item, gEndDate, gEndingInvoicedValue, gEndingInvoicedQty);
+            //
         end;
+
+        // end;
 
         if gLastItemFound then begin
             gInvPostGroup := gLastItemInvPostGroup;
             // gUPIAmount := gEndingInvValue - (gLastItemUnitCost * Rec."Remaining Quantity");
-            gUPIAmount := gEndingInvValue - (gLastItemUnitCost * Rec."Remaining Qty. by Date");
+            // gUPIAmount := gEndingInvValue - (gLastItemUnitCost * Rec."Remaining Qty. by Date");
             // gConsValueAmount := (gLastItemUnitCost * Rec."Remaining Quantity");
-            gConsValueAmount := (gLastItemUnitCost * Rec."Remaining Qty. by Date");
+            gConsValueAmount := (gLastItemUnitCost * gItemLedEntry."Remaining Qty. by Date");
 
             // if Rec."Remaining Quantity" <> 0 then
             //     gUnitCost := gEndingInvValue / Rec."Remaining Quantity";
@@ -273,7 +318,7 @@ page 77011 "NWV Get IC Inventory API"
                 lRec_ValueEntries.CalcSums("Sales Amount (Expected)");
                 if rec.Quantity <> 0 then
                     // gEndingInvValue := (lRec_ValueEntries."Cost Amount (Actual)" * Rec."Remaining Quantity") / Rec.Quantity;
-                    gEndingInvValue := (lRec_ValueEntries."Cost Amount (Actual)" * Rec."Remaining Qty. by Date") / Rec.Quantity;
+                    gEndingInvValue := (lRec_ValueEntries."Cost Amount (Actual)" * gItemLedEntry."Remaining Qty. by Date") / Rec.Quantity;
                 gUnitCost := lRec_ValueEntries."Cost per Unit";
                 gCostAmtAct := lRec_ValueEntries."Cost Amount (Actual)";
                 gCostAmtExp := lRec_ValueEntries."Cost Amount (Expected)";
@@ -293,6 +338,7 @@ page 77011 "NWV Get IC Inventory API"
                 if lRec_DimSetEntry."Dimension Code" = gEntityCodeParam then
                     gEntityCode := lRec_DimSetEntry."Dimension Value Code";
             until lRec_DimSetEntry.Next() = 0;
+
     end;
 
     local procedure GetProductCategory(pDimCode: code[20]; pDimValueBU: Code[20]): Code[20]
@@ -301,6 +347,89 @@ page 77011 "NWV Get IC Inventory API"
     begin
         if lRec_DimValue.Get(pDimCode, pDimValueBU) then
             exit(lRec_DimValue."Consolidation Code");
+    end;
+
+    local procedure CalculateEndingInvoicedValues(Item: Record Item; EndingDate: Date; var EndingInvoicedValue: Decimal; var EndingInvoicedQty: Decimal)
+    var
+        ValueEntry: Record "Value Entry";
+        IncreaseInvoicedValue: Decimal;
+        IncreaseInvoicedQty: Decimal;
+        DecreaseInvoicedValue: Decimal;
+        DecreaseInvoicedQty: Decimal;
+    begin
+        // if (gAvgCostAmount <> 0) or (gConsValueAmount <> 0) then exit;
+        EndingInvoicedValue := 0;
+        EndingInvoicedQty := 0;
+        if EndingDate = 0D then
+            EndingDate := DMY2Date(31, 12, 9999);
+
+        ValueEntry.SetRange("Item No.", Item."No.");
+        ValueEntry.SetFilter("Variant Code", Item.GetFilter("Variant Filter"));
+        ValueEntry.SetFilter("Location Code", Item.GetFilter("Location Filter"));
+        ValueEntry.SetFilter("Global Dimension 1 Code", Item.GetFilter("Global Dimension 1 Filter"));
+        ValueEntry.SetFilter("Global Dimension 2 Code", Item.GetFilter("Global Dimension 2 Filter"));
+        ValueEntry.SetRange("Posting Date", 0D, EndingDate);
+        if ValueEntry.IsEmpty() then
+            exit;
+
+        ValueEntry.SetFilter(
+            "Item Ledger Entry Type", '%1|%2|%3|%4',
+            ValueEntry."Item Ledger Entry Type"::Purchase,
+            ValueEntry."Item Ledger Entry Type"::"Positive Adjmt.",
+            ValueEntry."Item Ledger Entry Type"::Output,
+            ValueEntry."Item Ledger Entry Type"::"Assembly Output");
+        ValueEntry.CalcSums("Cost Amount (Actual)", "Invoiced Quantity");
+        AssignInvoicedAmounts(ValueEntry, IncreaseInvoicedValue, IncreaseInvoicedQty, 1);
+
+        ValueEntry.SetFilter(
+            "Item Ledger Entry Type", '%1|%2|%3|%4',
+            ValueEntry."Item Ledger Entry Type"::Sale,
+            ValueEntry."Item Ledger Entry Type"::"Negative Adjmt.",
+            ValueEntry."Item Ledger Entry Type"::Consumption,
+            ValueEntry."Item Ledger Entry Type"::"Assembly Consumption");
+        ValueEntry.CalcSums("Cost Amount (Actual)", "Invoiced Quantity");
+        AssignInvoicedAmounts(ValueEntry, DecreaseInvoicedValue, DecreaseInvoicedQty, -1);
+
+        ValueEntry.SetRange("Item Ledger Entry Type", ValueEntry."Item Ledger Entry Type"::Transfer);
+        if ValueEntry.FindSet() then
+            repeat
+                if true in [ValueEntry."Valued Quantity" < 0, not IsOutboundItemEntry(ValueEntry."Item Ledger Entry No.", Item)] then
+                    AssignInvoicedAmounts(ValueEntry, DecreaseInvoicedValue, DecreaseInvoicedQty, -1)
+                else
+                    AssignInvoicedAmounts(ValueEntry, IncreaseInvoicedValue, IncreaseInvoicedQty, 1);
+            until ValueEntry.Next() = 0;
+
+        EndingInvoicedValue := IncreaseInvoicedValue - DecreaseInvoicedValue;
+        EndingInvoicedQty := IncreaseInvoicedQty - DecreaseInvoicedQty;
+
+        if EndingInvoicedQty <> 0 then
+            gAvgUnitCost := gEndingInvoicedValue / gEndingInvoicedQty;
+        gAvgCostAmount := gAvgUnitCost * gItemLedEntry."Remaining Qty. by Date";
+    end;
+
+    local procedure AssignInvoicedAmounts(ValueEntry: Record "Value Entry"; var InvoicedValue: Decimal; var InvoicedQty: Decimal; Sign: Decimal)
+    begin
+        InvoicedValue += ValueEntry."Cost Amount (Actual)" * Sign;
+        InvoicedQty += ValueEntry."Invoiced Quantity" * Sign;
+    end;
+
+    local procedure IsOutboundItemEntry(ItemLedgerEntryNo: Integer; Item: Record Item): Boolean
+    var
+        ItemApplicationEntry: Record "Item Application Entry";
+        ItemLedgerEntry: Record "Item Ledger Entry";
+    begin
+        ItemApplicationEntry.SetCurrentKey("Item Ledger Entry No.");
+        ItemApplicationEntry.SetRange("Item Ledger Entry No.", ItemLedgerEntryNo);
+        if not ItemApplicationEntry.FindFirst() then
+            exit(true);
+
+        ItemLedgerEntry.SetRange("Item No.", Item."No.");
+        ItemLedgerEntry.SetFilter("Variant Code", Item.GetFilter("Variant Filter"));
+        ItemLedgerEntry.SetFilter("Location Code", Item.GetFilter("Location Filter"));
+        ItemLedgerEntry.SetFilter("Global Dimension 1 Code", Item.GetFilter("Global Dimension 1 Filter"));
+        ItemLedgerEntry.SetFilter("Global Dimension 2 Code", Item.GetFilter("Global Dimension 2 Filter"));
+        ItemLedgerEntry.SetRange("Entry No.", ItemApplicationEntry."Outbound Item Entry No.");
+        exit(ItemLedgerEntry.IsEmpty());
     end;
 
     local procedure FindDimensionMapping(pICPartnerCode: Code[20]; pProductCateCode: Code[20])

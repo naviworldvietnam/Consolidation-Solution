@@ -44,5 +44,9 @@ permissionset 77000 "NWV CONSOLIDATION"
         codeunit "NWV Consol. Event Mgt." = X,
         xmlport "NWV Import IC Inv. Valuation" = X,
         page "NWV Currency Factor Selector" = X,
-        page "NWV Get IC Inv. Parameters" = X;
+        page "NWV Get IC Inv. Parameters" = X,
+        tabledata "NWV Consol Gross Margin" = RIMD,
+        table "NWV Consol Gross Margin" = X,
+        report "NWV Calculate Gross Margin" = X,
+        page "NWV Consol. Gross Margin" = X;
 }

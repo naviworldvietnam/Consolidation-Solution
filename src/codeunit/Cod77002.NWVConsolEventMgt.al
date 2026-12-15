@@ -75,25 +75,26 @@ codeunit 77002 "NWV Consol. Event Mgt."
         lRec_GLSetup: Record "General Ledger Setup";
     begin
         lRec_SourceCodeSetup.Get();
-        lRec_ConsolidateSetup.Get();
-        lRec_ConsolidateSetup.TestField("NWV Entity Code");
-        if (Rec."System-Created Entry" = true) and (Rec."Source Code" = lRec_SourceCodeSetup.Consolidation) then begin
-            lRec_GLSetup.Get();
-            case lRec_ConsolidateSetup."NWV Entity Code" of
-                lRec_GLSetup."Global Dimension 1 Code":
-                    begin
-                        if Rec."Shortcut Dimension 1 Code" = '' then begin
-                            Rec.Validate("Shortcut Dimension 1 Code", Rec."Business Unit Code");
-                            Rec.Modify;
+        if lRec_ConsolidateSetup.Get() then begin
+            lRec_ConsolidateSetup.TestField("NWV Entity Code");
+            if (Rec."System-Created Entry" = true) and (Rec."Source Code" = lRec_SourceCodeSetup.Consolidation) then begin
+                lRec_GLSetup.Get();
+                case lRec_ConsolidateSetup."NWV Entity Code" of
+                    lRec_GLSetup."Global Dimension 1 Code":
+                        begin
+                            if Rec."Shortcut Dimension 1 Code" = '' then begin
+                                Rec.Validate("Shortcut Dimension 1 Code", Rec."Business Unit Code");
+                                Rec.Modify;
+                            end;
                         end;
-                    end;
-                lRec_GLSetup."Global Dimension 2 Code":
-                    begin
-                        if Rec."Shortcut Dimension 2 Code" = '' then begin
-                            Rec.Validate("Shortcut Dimension 2 Code", Rec."Business Unit Code");
-                            Rec.Modify;
+                    lRec_GLSetup."Global Dimension 2 Code":
+                        begin
+                            if Rec."Shortcut Dimension 2 Code" = '' then begin
+                                Rec.Validate("Shortcut Dimension 2 Code", Rec."Business Unit Code");
+                                Rec.Modify;
+                            end;
                         end;
-                    end;
+                end;
             end;
         end;
     end;

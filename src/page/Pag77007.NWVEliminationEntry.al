@@ -180,6 +180,10 @@ page 77007 "NWV Elimination Entry"
                 ApplicationArea = All;
                 Caption = 'Calculate Elimination';
                 Image = Calculate;
+                Promoted = true;
+                PromotedCategory = Process;
+                PromotedOnly = true;
+                PromotedIsBig = true;
 
                 trigger OnAction()
                 begin

@@ -62,6 +62,14 @@ page 77010 "Consolidate Setup"
                 {
                     ToolTip = 'Specifies the value of the IC COGS field.', Comment = '%';
                 }
+                field("NWV GM Calculation Type"; Rec."NWV GM Calculation Type")
+                {
+                    ApplicationArea = All;
+                }
+                field("NWV Incl. Transfer/Posi. Adj."; Rec."NWV Incl. Transfer/Posi. Adj.")
+                {
+                    ApplicationArea = All;
+                }
             }
 
             group(Numbering)
