@@ -40,6 +40,11 @@ tableextension 77003 "NWV Business Unit" extends "Business Unit"
             DataClassification = CustomerContent;
             DecimalPlaces = 0 : 15;
         }
+        field(50107; "NWV IC Inventory Entry Nos."; Text[2048])
+        {
+            Caption = 'IC Inventory Entry Nos.';
+            DataClassification = CustomerContent;
+        }
 
 
     }

@@ -224,6 +224,11 @@ table 77009 "NWV Elimination Entry"
         {
             DataClassification = CustomerContent;
         }
+        field(46; "Original Sign"; Integer)
+        {
+            DataClassification = CustomerContent;
+            Editable = false;
+        }
     }
 
     keys

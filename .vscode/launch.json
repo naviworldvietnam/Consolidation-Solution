@@ -15,7 +15,7 @@
             "launchBrowser": true,
             "enableLongRunningSqlStatements": true,
             "enableSqlInformationDebugger": true
-            // ,"schemaUpdateMode": "ForceSync"
+            ,"schemaUpdateMode": "ForceSync"
         },
         {
             "name": "AIG COSL",
@@ -31,7 +31,7 @@
             "launchBrowser": true,
             "enableLongRunningSqlStatements": true,
             "enableSqlInformationDebugger": true
-            // ,"schemaUpdateMode": "ForceSync"
+            ,"schemaUpdateMode": "ForceSync"
         }
         ,
         {
@@ -39,7 +39,7 @@
             "type": "al",
             "request": "attach",
             "environmentType": "Sandbox",
-            "environmentName": "SANBOX_AIG_CONSOL",
+            "environmentName": "AIG_CONSOL_20261203",
             "tenant": "48987b2b-9d93-4204-a7e4-f221ab46793f",
             "breakOnError": "All",
             "breakOnRecordWrite": "None",

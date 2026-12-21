@@ -172,7 +172,7 @@ report 77000 "NWV Calculate Elimination"
                                 end;
                             end;
                             if EliminationEntry.Get(EntryNo) then
-                                InsertGenJournalLine(CurrentRule, EliminationRuleLine, EliminationEntry);
+                                InsertGenJournalLine(CurrentRule, EliminationRuleLine, EliminationEntry, false);
                         end
                     until EliminationRuleLine.Next() = 0;
             until DataTemp.Next() = 0;
@@ -264,14 +264,14 @@ report 77000 "NWV Calculate Elimination"
                         end;
 
                         if EliminationEntry.Get(EntryNo) then begin
-                            InsertGenJournalLine(CurrentRule, EliminationRuleLine, EliminationEntry);
+                            InsertGenJournalLine(CurrentRule, EliminationRuleLine, EliminationEntry, false);
                             //Reverse
                             EntryNo := InsertEliminationEntryFromUPI(CurrentRule, EliminationRuleLine, AmountToEliminate * -1, 0,
                                  CopyStr(DataTemp.Code_3, 1, 20), calcDate('<+1D>', DataTemp.Date_1), CopyStr(DataTemp.Code_2, 1, 20),
                                  true, dataTemp.Code_1, EliminationEntry);
                             //Reverse +
                             EliminationEntry.Get(EntryNo);
-                            InsertGenJournalLine(CurrentRule, EliminationRuleLine, EliminationEntry);
+                            InsertGenJournalLine(CurrentRule, EliminationRuleLine, EliminationEntry, false);
                         end;
                     until DataTemp.Next() = 0;
             until EliminationRuleLine.Next() = 0;
@@ -295,7 +295,14 @@ report 77000 "NWV Calculate Elimination"
         DimMgt: Codeunit DimensionManagement;
         GlobalDimension1Code, GlobalDimension2Code : Code[20];
         GroupMatchTotal: Decimal;
+        GroupTotalAmount: Decimal;
         SumMatchAmount: Decimal;
+        SumResidualAmount: Decimal;
+        OriginalSign: Decimal;
+        ResidualAmountA: Decimal;
+        ResidualAmountB: Decimal;
+        ResidualAmount: Decimal;
+        ElCalculatedAmount: Decimal;
         lRec_UPIData: Record "NWV IC Inv. Valuation UPI";
     begin
         // PeriodStartDate := GetPeriodStartDate(PostingDate, CurrentRule."Calculation Period");
@@ -386,15 +393,21 @@ report 77000 "NWV Calculate Elimination"
                     //Nếu giá trị “Use IC Inventory Actual Cost” = yes
                 end;
             until EliminationRuleLine.Next() = 0;
-        // Calculate and update Group Total by EL Code, EL Line No., Dimension 1 Code, Dimension 2 Code.
+        // Calculate and update Group Total by EL Code, group line no., Dimension 1 Code, Dimension 2 Code.
         Foreach EntryNo in ListOfEliEntryNo do begin
             EliminationEntry.Get(EntryNo);
-            EliminationEntry.Validate("Group Total",
-                CaclGroupTotalAmount(
+            clear(GroupTotalAmount);
+            GroupTotalAmount := CaclGroupTotalAmount(
                     EliminationEntry."Elimination Code",
                     EliminationEntry."Elimination Line No.",
+                    EliminationEntry."Matching Pair Line No.",
                     EliminationEntry."Dimension 1 Code",
-                    EliminationEntry."Dimension 2 Code"));
+                    EliminationEntry."Dimension 2 Code");
+            EliminationEntry.Validate("Group Total", abs(GroupTotalAmount));
+            if GroupTotalAmount < 0 then
+                EliminationEntry."Original Sign" := -1
+            else
+                EliminationEntry."Original Sign" := 1;
             EliminationEntry.Modify();
         end;
         //Xử lý change dimension value lần 1
@@ -417,23 +430,17 @@ report 77000 "NWV Calculate Elimination"
             EliminationEntry2.Reset();
             Clear(GroupMatchTotal);
             GroupMatchTotal := GetMinGroupTotalByElCode(EliminationEntry."Elimination Code", EliminationEntry."Dimension 1 Code", EliminationEntry."Dimension 2 Code");
+            EliminationEntry2.SetRange("Elimination Code", EliminationEntry."Elimination Code");
+            EliminationEntry2.SetRange("Dimension 1 Code", EliminationEntry."Dimension 1 Code");
+            EliminationEntry2.SetRange("Dimension 2 Code", EliminationEntry."Dimension 2 Code");
             if EliminationEntry."Matching Pair Line No." <> 0 then begin
-                EliminationEntry2.SetRange("Elimination Code", EliminationEntry."Elimination Code");
                 EliminationEntry2.SetRange("Elimination Line No.", EliminationEntry."Matching Pair Line No.");
-                EliminationEntry2.SetRange("Dimension 1 Code", EliminationEntry."Dimension 1 Code");
-                EliminationEntry2.SetRange("Dimension 2 Code", EliminationEntry."Dimension 2 Code");
-                if EliminationEntry2.IsEmpty then
-                    GroupMatchTotal := 0;
             end else begin
-                EliminationEntry2.Reset();
-                EliminationEntry2.SetRange("Elimination Code", EliminationEntry."Elimination Code");
                 EliminationEntry2.SetRange("Matching Pair Line No.", EliminationEntry."Elimination Line No.");
-                EliminationEntry2.SetRange("Dimension 1 Code", EliminationEntry."Dimension 1 Code");
-                EliminationEntry2.SetRange("Dimension 2 Code", EliminationEntry."Dimension 2 Code");
-                if EliminationEntry2.IsEmpty then
-                    GroupMatchTotal := 0;
-            end;
 
+            end;
+            if EliminationEntry2.IsEmpty then
+                GroupMatchTotal := 0;
             EliminationEntry.Validate("Group Match Total", GroupMatchTotal);
             EliminationEntry.Modify();
         end;
@@ -441,15 +448,21 @@ report 77000 "NWV Calculate Elimination"
         Foreach EntryNo in ListOfEliEntryNo do begin
             EliminationEntry2.Reset();
             clear(SumMatchAmount);
+            Clear(SumResidualAmount);
             EliminationEntry.Get(EntryNo);
             EliminationEntry2.SetRange("Elimination Code", EliminationEntry."Elimination Code");
             // EliminationEntry2.SetFilter("Entry No.", EliminationEntry."Entry No." - 1);
             EliminationEntry2.SetFilter("Entry No.", '<%1', EliminationEntry."Entry No.");
-            EliminationEntry2.SetRange("Elimination Line No.", EliminationEntry."Elimination Line No.");
             EliminationEntry2.SetRange("Dimension 1 Code", EliminationEntry."Dimension 1 Code");
             EliminationEntry2.SetRange("Dimension 2 Code", EliminationEntry."Dimension 2 Code");
+            if EliminationEntry."Matching Pair Line No." <> 0 then
+                EliminationEntry2.SetRange("Matching Pair Line No.", EliminationEntry."Matching Pair Line No.")
+            else
+                EliminationEntry2.SetRange("Elimination Line No.", EliminationEntry."Elimination Line No.");
             EliminationEntry2.CalcSums("Match Amount");
+            EliminationEntry2.CalcSums("Residual Amount");
             SumMatchAmount := EliminationEntry2."Match Amount";
+            SumResidualAmount := EliminationEntry2."Residual Amount";
             if EliminationEntry2.FindSet() then
                 // EliminationEntry.Validate("Group Match Rem. Amt.", EliminationEntry2."Group Match Rem. Amt." - EliminationEntry2."Match Amount");
                 EliminationEntry.Validate("Group Match Rem. Amt.", EliminationEntry."Group Match Total" - SumMatchAmount)
@@ -461,8 +474,19 @@ report 77000 "NWV Calculate Elimination"
             else
                 EliminationEntry.Validate("Match Amount", ABS(EliminationEntry."Orginal Amount"));
 
-            if ABS(EliminationEntry."Group Match Rem. Amt.") <> 0 then //HaiDo edit 04/12/2026
-                EliminationEntry.Validate("Residual Amount", ABS(EliminationEntry."Orginal Amount") - EliminationEntry."Match Amount");
+            ResidualAmountA := (EliminationEntry."Orginal Amount" * EliminationEntry."Original Sign") - EliminationEntry."Match Amount";
+            ResidualAmountB := EliminationEntry."Group Total" - EliminationEntry."Group Match Total" - SumResidualAmount;
+            ResidualAmount := ResidualAmountA;
+            if ResidualAmountB < ResidualAmountA then
+                ResidualAmount := ResidualAmountB;
+            if ResidualAmount < 0 then
+                ResidualAmount := 0;
+
+            if ResidualAmount <> 0 then
+                EliminationEntry.Validate("Residual Amount", ResidualAmount)
+            else
+                EliminationEntry.Validate("Residual Amount", 0);
+
             EliminationEntry.Modify();
         end;
 
@@ -485,7 +509,8 @@ report 77000 "NWV Calculate Elimination"
             //Insert Line Difference Match Amount 
             EliminationEntry.Get(EntryNo);
             Clear(AdditionalEntryNo);
-            if (EliminationEntry."Residual Amount" <> 0) and (EliminationEntry."Match Amount" <> 0) then begin
+            // if (EliminationEntry."Residual Amount" <> 0) and (EliminationEntry."Match Amount" <> 0) then begin
+            if (EliminationEntry."Residual Amount" <> 0) and (EliminationEntry."Residual Amount" <> Abs(EliminationEntry."Orginal Amount")) then begin
                 AdditionalEntryNo := InsertEliminationEntry(CurrentRule, EliminationRuleLine,
                                 EliminationEntry."Residual Amount",
                                 EliminationEntry."Dimension Set ID", GetSingleBusinessUnitCode(), PostingDate,
@@ -494,23 +519,25 @@ report 77000 "NWV Calculate Elimination"
             //Insert Line Difference Match Amount +
 
             //Calculated Amount
-            // EliminationEntry.Get(EntryNo);
-            if EliminationEntry."Match Amount" <> 0 then begin
-                EliminationEntry.Validate("EL Calculated Amount",
-                    ApplyPostingSign(EliminationRuleLine, (ABS(EliminationEntry."Orginal Amount") / EliminationEntry."Orginal Amount") * EliminationEntry."Match Amount"));
-            end
-            else begin
-                EliminationEntry.Validate("EL Calculated Amount",
-                    ApplyPostingSign(EliminationRuleLine, (ABS(EliminationEntry."Orginal Amount") / EliminationEntry."Orginal Amount") * EliminationEntry."Residual Amount"));
-            end;
+            if EliminationEntry."Residual Amount" = ABS(EliminationEntry."Orginal Amount") then
+                ElCalculatedAmount := EliminationEntry."Residual Amount"
+            else
+                ElCalculatedAmount := ABS(EliminationEntry."Orginal Amount") - EliminationEntry."Residual Amount";
+
+            if EliminationEntry."Orginal Amount" < 0 then
+                OriginalSign := -1
+            else
+                OriginalSign := 1;
+            EliminationEntry.Validate("EL Calculated Amount", -(OriginalSign * ElCalculatedAmount));
+
             EliminationEntry.Validate("EL Calculated Amount (LCY)", EliminationEntry."EL Calculated Amount");
             EliminationEntry.Modify();
             //Calculated Amount +
 
-            InsertGenJournalLine(CurrentRule, EliminationRuleLine, EliminationEntry);
+            InsertGenJournalLine(CurrentRule, EliminationRuleLine, EliminationEntry, false);
             IF AdditionalEntryNo <> 0 then Begin
                 EliminationEntry2.Get(AdditionalEntryNo);
-                InsertGenJournalLine(CurrentRule, EliminationRuleLine, EliminationEntry2);
+                InsertGenJournalLine(CurrentRule, EliminationRuleLine, EliminationEntry2, true);
             End;
         end;
 
@@ -1032,9 +1059,14 @@ report 77000 "NWV Calculate Elimination"
             EliminationEntry."Source Entry No." := pSourceElEntry."Entry No.";
             EliminationEntry.Validate("Matching Pair Line No.", pSourceElEntry."Matching Pair Line No.");
             EliminationEntry.Validate("Elimination Line No.", pSourceElEntry."Elimination Line No.");
-            EliminationEntry.Validate("Residual Amount", CalculatedAmount);
-            EliminationEntry.Validate("EL Calculated Amount",
-                  ApplyPostingSign(EliminationRuleLine, (ABS(pSourceElEntry."Orginal Amount") / pSourceElEntry."Orginal Amount") * EliminationEntry."Residual Amount"));
+            // EliminationEntry.Validate("Residual Amount", CalculatedAmount);
+            // EliminationEntry.Validate("EL Calculated Amount",
+            //       ApplyPostingSign(EliminationRuleLine, (ABS(pSourceElEntry."Orginal Amount") / pSourceElEntry."Orginal Amount") * EliminationEntry."Residual Amount"));
+            if pSourceElEntry."Orginal Amount" < 0 then
+                EliminationEntry.Validate("EL Calculated Amount", -(-1 * pSourceElEntry."Residual Amount"))
+            else
+                EliminationEntry.Validate("EL Calculated Amount", -(1 * pSourceElEntry."Residual Amount"));
+
             EliminationEntry.Validate("EL Calculated Amount (LCY)", EliminationEntry."EL Calculated Amount");
         end else begin
             EliminationEntry.Validate("Matching Pair Line No.", EliminationRuleLine."Matching Pair Line No.");
@@ -1151,7 +1183,7 @@ report 77000 "NWV Calculate Elimination"
         exit(DimMgt.GetDimensionSetID(TempDimSetEntry));
     end;
 
-    local procedure InsertGenJournalLine(EliminationRule: Record "NWV Elimination Rule"; EliminationRuleLine: Record "NWV Elimination Rule Line"; var EliminationEntry: Record "NWV Elimination Entry")
+    local procedure InsertGenJournalLine(EliminationRule: Record "NWV Elimination Rule"; EliminationRuleLine: Record "NWV Elimination Rule Line"; var EliminationEntry: Record "NWV Elimination Entry"; isAdditionLine: Boolean)
     var
         GenJournalLine: Record "Gen. Journal Line";
         LastLineNo: Integer;
@@ -1197,14 +1229,29 @@ report 77000 "NWV Calculate Elimination"
         GenJournalLine."NWV EL Calc. Amount LCY" := EliminationEntry."EL Calculated Amount (LCY)";
         GenJournalLine."NWV EL Source Code" := EliminationRule."Source Code";
 
-        if (EliminationEntry."Match Amount" = 0) and (EliminationEntry.UPI = false) then begin
-            lRec_ConsSetup.Get();
-            if lRec_ConsSetup."NWV Elimination Diff." = lRec_ConsSetup."NWV Elimination Diff."::"Post to Account" then begin
-                lRec_ConsSetup.TestField("NWV Diff. GL Account");
-                GenJournalLine.Validate("Bal. Account No.", lRec_ConsSetup."NWV Diff. GL Account");
-                GenJournalLine.Validate("Dimension Set ID", EliminationEntry."Dimension Set ID");
+        if isAdditionLine then begin
+            if (EliminationEntry."Match Amount" = 0) and (EliminationEntry.UPI = false) then begin
+                lRec_ConsSetup.Get();
+                if lRec_ConsSetup."NWV Elimination Diff." = lRec_ConsSetup."NWV Elimination Diff."::"Post to Account" then begin
+                    lRec_ConsSetup.TestField("NWV Diff. GL Account");
+                    GenJournalLine.Validate("Bal. Account No.", lRec_ConsSetup."NWV Diff. GL Account");
+                    GenJournalLine.Validate("Dimension Set ID", EliminationEntry."Dimension Set ID");
+                end;
+            end;
+        end
+        else begin
+            if (EliminationEntry."Residual Amount" <> 0) and (EliminationEntry."Residual Amount" = Abs(EliminationEntry."Orginal Amount"))
+                    and (EliminationEntry.UPI = false) then begin
+                lRec_ConsSetup.Get();
+                if lRec_ConsSetup."NWV Elimination Diff." = lRec_ConsSetup."NWV Elimination Diff."::"Post to Account" then begin
+                    lRec_ConsSetup.TestField("NWV Diff. GL Account");
+                    GenJournalLine.Validate("Bal. Account No.", lRec_ConsSetup."NWV Diff. GL Account");
+                    GenJournalLine.Validate("Dimension Set ID", EliminationEntry."Dimension Set ID");
+                end;
             end;
         end;
+
+
 
         GenJournalLine.Insert(true);
 
@@ -1319,22 +1366,27 @@ report 77000 "NWV Calculate Elimination"
         exit(Amount);
     end;
 
-    local procedure CaclGroupTotalAmount(ElCode: Code[20]; ElLineNo: Integer; pDim1: Code[20]; pDim2: Code[20]): Decimal
+    local procedure CaclGroupTotalAmount(
+        ElCode: Code[20];
+        ElLineNo: Integer;
+        MatchingPairLineNo: Integer;
+        pDim1: Code[20];
+        pDim2: Code[20]): Decimal
     var
         EliminationEntry: Record "NWV Elimination Entry";
         lTotalAmount: Decimal;
     begin
         EliminationEntry.Reset();
         EliminationEntry.SetRange("Elimination Code", ElCode);
-        EliminationEntry.SetRange("Elimination Line No.", ElLineNo);
         EliminationEntry.SetRange("Dimension 1 Code", pDim1);
         EliminationEntry.SetRange("Dimension 2 Code", pDim2);
+        if MatchingPairLineNo <> 0 then
+            EliminationEntry.SetRange("Matching Pair Line No.", MatchingPairLineNo)
+        else
+            EliminationEntry.SetRange("Elimination Line No.", ElLineNo);
         EliminationEntry.SetLoadFields("Orginal Amount");
-        if EliminationEntry.FindSet(false) then
-            repeat
-                lTotalAmount += Abs(EliminationEntry."Orginal Amount");
-            until EliminationEntry.Next() = 0;
-
+        EliminationEntry.CalcSums("Orginal Amount");
+        lTotalAmount := EliminationEntry."Orginal Amount";
         exit(lTotalAmount);
     end;
 
@@ -1365,4 +1417,6 @@ report 77000 "NWV Calculate Elimination"
         ConsoSetup: Record "NWV Consolidate Setup";
         TempNo: Integer;
         TempDimensionSetIDFilterLine: Record "Dimension Set ID Filter Line" temporary;
+
+        gGroupTotal: Decimal;
 }

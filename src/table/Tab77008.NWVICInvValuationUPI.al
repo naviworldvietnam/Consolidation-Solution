@@ -161,13 +161,21 @@ table 77008 "NWV IC Inv. Valuation UPI"
             Caption = 'Avg. Cost Amount';
             DecimalPlaces = 0 : 2;
         }
+        field(34; "Consolidation Date"; Date)
+        {
+            Caption = 'Consolidation Date';
+        }
+        field(35; "Get Type"; Option)
+        {
+            OptionMembers = "By Dim.","By Entry";
+        }
 
     }
 
 
     keys
     {
-        key(PK; "Entry No.", "Business Unit Code")
+        key(PK; "Entry No.", "Business Unit Code", "Consolidation Date")
         {
             Clustered = true;
         }

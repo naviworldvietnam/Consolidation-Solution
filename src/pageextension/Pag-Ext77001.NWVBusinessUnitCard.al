@@ -11,6 +11,12 @@ pageextension 77001 "NWV Business Unit Card" extends "Business Unit Card"
                 {
                     ApplicationArea = All;
                 }
+                field("NWV IC Inventory Entry Nos."; Rec."NWV IC Inventory Entry Nos.")
+                {
+                    ApplicationArea = All;
+                    MultiLine = true;
+                    ToolTip = 'Specifies the IC inventory Entry Nos. to retrieve, separated by |, comma, semicolon, space, or line break.';
+                }
                 field("Tenant ID"; Rec."Tenant ID")
                 {
                     ApplicationArea = All;

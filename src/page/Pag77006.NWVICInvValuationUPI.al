@@ -26,6 +26,10 @@ page 77006 "NWV IC Inv. Valuation UPI"
                 {
                     ApplicationArea = All;
                 }
+                field("Consolidation Date"; Rec."Consolidation Date")
+                {
+                    ApplicationArea = All;
+                }
                 field("Inventory Posting Group"; Rec."Inventory Posting Group")
                 {
                     ApplicationArea = All;
@@ -139,6 +143,10 @@ page 77006 "NWV IC Inv. Valuation UPI"
                 {
                     ApplicationArea = All;
                 }
+                field("Get Type"; Rec."Get Type")
+                {
+                    ApplicationArea = All;
+                }
             }
         }
     }
@@ -160,6 +168,21 @@ page 77006 "NWV IC Inv. Valuation UPI"
                     CurrPage.Update(false);
                 end;
             }
+
+            action(GetICInvByEntry)
+            {
+                Caption = 'Get IC Inventory By Entry';
+                Image = Calls;
+                Promoted = true;
+                PromotedCategory = Process;
+                PromotedOnly = true;
+                trigger OnAction()
+                begin
+                    GetICInventoryByEntry();
+                    CurrPage.Update(false);
+                end;
+            }
+
             action(ImportFromExcel)
             {
                 Caption = 'Import from Excel';
@@ -185,6 +208,8 @@ page 77006 "NWV IC Inv. Valuation UPI"
         AuthErr: Label 'Could not authenticate against the API for Business Unit %1. %2', Comment = '%1 = Business Unit Code, %2 = Authentication error';
         MissingClientSecretErr: Label 'The OAuth Client Secret is not configured in the Consolidate Setup.';
         ImportedMsg: Label '%1 IC inventory record(s) were imported from %2 Business Unit(s).', Comment = '%1 = Number of records imported, %2 = Number of Business Units';
+        MissingEntryNoErr: Label 'Business Unit %1 does not have any IC Inventory Entry No. configured.', Comment = '%1 = Business Unit Code';
+        InvalidEntryNoErr: Label 'Business Unit %1 contains invalid IC Inventory Entry No. %2.', Comment = '%1 = Business Unit Code, %2 = Entry No.';
         BCApiScopeTok: Label 'https://api.businesscentral.dynamics.com/.default', Locked = true;
         ApiPathTok: Label '/api/NWV/NWVCons/v1.0', Locked = true;
         ProgressDialog: Dialog;
@@ -208,6 +233,7 @@ page 77006 "NWV IC Inv. Valuation UPI"
         EntryType: Enum "NWV IC Inv. Calculate";
         lRec_UserSetup: Record "User Setup";
         lLastMonth: Date;
+        ConfirmDel: Label 'UPI data for Business Unit %1 on %2 already exists. Do you want to replace it?';
     begin
         BusinessUnitList.LookupMode(true);
         if BusinessUnitList.RunModal() <> Action::LookupOK then
@@ -217,11 +243,10 @@ page 77006 "NWV IC Inv. Valuation UPI"
 
         if Parameters.RunModal() <> Action::OK then
             exit;
-        lRec_UserSetup.Get(UserID);
-        if (ToDate < lRec_UserSetup."Allow Posting From") and (ToDate > lRec_UserSetup."Allow Posting To") then
-            Error('Posting Date is not within your range of allowed posting dates.');
-
         Parameters.GetParameters(ToDate, ICPartnerCode, ProductCategory, EntityCode, EntryType);
+        lRec_UserSetup.Get(UserID);
+        if (ToDate < lRec_UserSetup."Allow Posting From") or (ToDate > lRec_UserSetup."Allow Posting To") then
+            Error('Posting Date is not within your range of allowed posting dates.');
         lLastMonth := CalcDate('<-CM-1D>', ToDate);
 
         if not BusinessUnit.FindSet() then
@@ -229,8 +254,14 @@ page 77006 "NWV IC Inv. Valuation UPI"
         repeat
             Valuation.Reset();
             Valuation.SetFilter("Business Unit Code", BusinessUnit.Code);
-            Valuation.SetFilter("Posting Date", '<=%1', ToDate);
-            Valuation.DeleteAll();
+            // Valuation.SetFilter("Posting Date", '<=%1', ToDate);
+            Valuation.SetRange("Consolidation Date", ToDate);
+            Valuation.SetRange("Get Type", Valuation."Get Type"::"By Dim.");
+            if not Valuation.IsEmpty then
+                if Confirm(StrSubstNo(ConfirmDel, BusinessUnit.Code, Format(ToDate))) then
+                    Valuation.DeleteAll()
+                else
+                    exit;
             CurrentImportedCount := ImportBusinessUnitInventory(BusinessUnit, ToDate, ICPartnerCode, ProductCategory, EntityCode, EntryType);
             ImportedCount += CurrentImportedCount;
             if (EntryType = EntryType::"IC Purchases & Sales") or
@@ -238,6 +269,44 @@ page 77006 "NWV IC Inv. Valuation UPI"
                 CurrentImportedCount := ImportBusinessUnitInventory(BusinessUnit, lLastMonth, ICPartnerCode, ProductCategory, EntityCode, EntryType::"Remaining IC Inventory");
                 ImportedCount += CurrentImportedCount;
             end;
+            BusinessUnitCount += 1;
+        until BusinessUnit.Next() = 0;
+
+        Message(ImportedMsg, ImportedCount, BusinessUnitCount);
+    end;
+
+    local procedure GetICInventoryByEntry()
+    var
+        BusinessUnit: Record "Business Unit";
+        BusinessUnitList: Page "Business Unit List";
+        Parameters: Page "NWV Get IC Inv. Parameters";
+        ImportedCount: Integer;
+        BusinessUnitCount: Integer;
+        ToDate: Date;
+        ICPartnerCode: Code[20];
+        ProductCategory: Code[20];
+        EntityCode: Code[20];
+        EntryType: Enum "NWV IC Inv. Calculate";
+        lRec_UserSetup: Record "User Setup";
+    begin
+        BusinessUnitList.LookupMode(true);
+        if BusinessUnitList.RunModal() <> Action::LookupOK then
+            exit;
+
+        BusinessUnitList.SetSelectionFilter(BusinessUnit);
+
+        if Parameters.RunModal() <> Action::OK then
+            exit;
+
+        Parameters.GetParameters(ToDate, ICPartnerCode, ProductCategory, EntityCode, EntryType);
+        lRec_UserSetup.Get(UserID);
+        if (ToDate < lRec_UserSetup."Allow Posting From") or (ToDate > lRec_UserSetup."Allow Posting To") then
+            Error('Posting Date is not within your range of allowed posting dates.');
+
+        if not BusinessUnit.FindSet() then
+            Error(NoBusinessUnitErr);
+        repeat
+            ImportedCount += ImportBusinessUnitInventoryByEntry(BusinessUnit, ToDate);
             BusinessUnitCount += 1;
         until BusinessUnit.Next() = 0;
 
@@ -287,7 +356,7 @@ page 77006 "NWV IC Inv. Valuation UPI"
         if AccessToken.IsEmpty() then
             Error('Failed to obtain access token.');
 
-        Url := BusinessUnit."NWV API Get IC Inventory" + BuildFilter(pToDate, pICPartnerCode, pProductCategory, pEntityCode, pEntryType);
+        Url := BusinessUnit."NWV API Get IC Inventory" + '/consGetICs' + BuildFilter(pToDate, pICPartnerCode, pProductCategory, pEntityCode, pEntryType);
 
         // Initialize the HTTP request
         RequestMsg.SetRequestUri(Url);
@@ -316,7 +385,7 @@ page 77006 "NWV IC Inv. Valuation UPI"
                 foreach LineToken in ValueArray do begin
                     LineNo += 1;
                     ProgressDialog.Update(2, LineNo);
-                    InsertValuationLine(LineToken.AsObject(), BusinessUnit.Code, pToDate);
+                    InsertValuationLine(LineToken.AsObject(), BusinessUnit.Code, pToDate, false);
                     ImportedCount += 1;
                 end;
                 ProgressDialog.Close();
@@ -327,6 +396,80 @@ page 77006 "NWV IC Inv. Valuation UPI"
             end;
         end else
             Error('Failed to send HTTP request');
+
+        exit(ImportedCount);
+    end;
+
+    local procedure ImportBusinessUnitInventoryByEntry(BusinessUnit: Record "Business Unit"; pToDate: Date): Integer
+    var
+        EntryNos: List of [Integer];
+        EntryNo: Integer;
+        AccessToken: SecretText;
+        LineNo: Integer;
+        ImportedCount: Integer;
+    begin
+        if BusinessUnit."NWV IC Inventory Entry Nos." = '' then
+            Error(MissingEntryNoErr, BusinessUnit.Code);
+
+        ParseEntryNos(BusinessUnit.Code, BusinessUnit."NWV IC Inventory Entry Nos.", EntryNos);
+        AccessToken := GetAccessToken(BusinessUnit);
+        if AccessToken.IsEmpty() then
+            Error('Failed to obtain access token.');
+
+        ProgressDialog.Open(ProgressMsg);
+        ProgressDialog.Update(1, BusinessUnit.Code);
+        ProgressDialog.Update(3, EntryNos.Count());
+        foreach EntryNo in EntryNos do begin
+            LineNo += 1;
+            ProgressDialog.Update(2, LineNo);
+            ImportedCount += ImportInventoryEntryByEntryNo(BusinessUnit, EntryNo, pToDate, AccessToken);
+        end;
+        ProgressDialog.Close();
+
+        exit(ImportedCount);
+    end;
+
+    local procedure ImportInventoryEntryByEntryNo(BusinessUnit: Record "Business Unit"; EntryNo: Integer; pToDate: Date; AccessToken: SecretText): Integer
+    var
+        HttpClient: HttpClient;
+        RequestMsg: HttpRequestMessage;
+        ResponseMsg: HttpResponseMessage;
+        RequestHeaders: HttpHeaders;
+        ResponseText: Text;
+        ResponseObject: JsonObject;
+        ValueToken: JsonToken;
+        ValueArray: JsonArray;
+        LineToken: JsonToken;
+        Url: Text;
+        ImportedCount: Integer;
+        DateFmt: Label '<Year4>-<Month,2>-<Day,2>';
+    begin
+        Url := BusinessUnit."NWV API Get IC Inventory" + '/nwvGetICByEntries?$filter=entryno%20eq%20' + Format(EntryNo, 0, 9);
+        if pToDate <> 0D then
+            Url += '%20and%20postingdate%20le%20' + Format(pToDate, 0, DateFmt);
+
+        RequestMsg.SetRequestUri(Url);
+        RequestMsg.Method := 'GET';
+        RequestMsg.GetHeaders(RequestHeaders);
+        RequestHeaders.Add('Authorization', SecretStrSubstNo('Bearer %1', AccessToken));
+
+        if not HttpClient.Send(RequestMsg, ResponseMsg) then
+            Error(ConnectionFailedErr, BusinessUnit.Code, Url);
+
+        ResponseMsg.Content.ReadAs(ResponseText);
+        if not ResponseMsg.IsSuccessStatusCode() then
+            Error(HttpErr, BusinessUnit.Code, ResponseMsg.HttpStatusCode(), ResponseMsg.ReasonPhrase());
+
+        if not ResponseObject.ReadFrom(ResponseText) then
+            Error(InvalidResponseErr, BusinessUnit.Code);
+        if not ResponseObject.Get('value', ValueToken) then
+            Error(InvalidResponseErr, BusinessUnit.Code);
+
+        ValueArray := ValueToken.AsArray();
+        foreach LineToken in ValueArray do begin
+            InsertValuationLine(LineToken.AsObject(), BusinessUnit.Code, pToDate, true);
+            ImportedCount += 1;
+        end;
 
         exit(ImportedCount);
     end;
@@ -394,16 +537,41 @@ page 77006 "NWV IC Inv. Valuation UPI"
         exit('?$filter=' + FilterExpr);
     end;
 
-    local procedure BuildApiUrl(BusinessUnit: Record "Business Unit") Url: Text
+    local procedure ParseEntryNos(BusinessUnitCode: Code[20]; EntryNosText: Text; var EntryNos: List of [Integer])
     var
-        CompanyId: Text;
+        RemainingText: Text;
+        SeparatorPos: Integer;
+        EntryNoText: Text;
+        EntryNo: Integer;
+        CarriageReturn: Char;
+        LineFeed: Char;
     begin
-        Url := DelChr(BusinessUnit."NWV API Get IC Inventory", '>', '/') + ApiPathTok;
-        if not IsNullGuid(BusinessUnit."External Company Id") then begin
-            CompanyId := DelChr(LowerCase(Format(BusinessUnit."External Company Id")), '=', '{}');
-            Url += StrSubstNo('/companies(%1)/consGetICs', CompanyId);
-        end else
-            Url += '/consGetICs';
+        CarriageReturn := 13;
+        LineFeed := 10;
+        RemainingText := ConvertStr(
+            EntryNosText,
+            ',; ' + Format(CarriageReturn) + Format(LineFeed),
+            '|||||');
+        while RemainingText <> '' do begin
+            SeparatorPos := StrPos(RemainingText, '|');
+            if SeparatorPos = 0 then begin
+                EntryNoText := RemainingText;
+                RemainingText := '';
+            end else begin
+                EntryNoText := CopyStr(RemainingText, 1, SeparatorPos - 1);
+                RemainingText := CopyStr(RemainingText, SeparatorPos + 1);
+            end;
+
+            EntryNoText := DelChr(EntryNoText);
+            if EntryNoText = '' then
+                continue;
+            if not Evaluate(EntryNo, EntryNoText) or (EntryNo <= 0) then
+                Error(InvalidEntryNoErr, BusinessUnitCode, EntryNoText);
+            EntryNos.Add(EntryNo);
+        end;
+
+        if EntryNos.Count() = 0 then
+            Error(MissingEntryNoErr, BusinessUnitCode);
     end;
 
     local procedure GetAccessToken(BusinessUnit: Record "Business Unit") AccessToken: SecretText
@@ -436,9 +604,10 @@ page 77006 "NWV IC Inv. Valuation UPI"
             Error(AuthErr, BusinessUnit.Code, AuthError);
     end;
 
-    local procedure InsertValuationLine(LineObject: JsonObject; pBU: Code[20]; pToDate: Date)
+    local procedure InsertValuationLine(LineObject: JsonObject; pBU: Code[20]; pToDate: Date; ByEntry: Boolean)
     var
         Valuation: Record "NWV IC Inv. Valuation UPI";
+        ExistingValuation: Record "NWV IC Inv. Valuation UPI";
         lRec_ConsInvGroup: Record "NWV Consol Invt. Posting Grp.";
         lRec_GLEntries: Record "G/L Entry";
         lRec_ConsSetup: Record "NWV Consolidate Setup";
@@ -462,7 +631,7 @@ page 77006 "NWV IC Inv. Valuation UPI"
         //     if (Valuation."IC Partner Code" = '') or (Valuation."Product Category" = '') then
         //         exit;
         // end;
-
+        Valuation."Consolidation Date" := pToDate;
         Valuation."Entry No." := CopyStr(GetJsonText(LineObject, 'entryno'), 1, MaxStrLen(Valuation."Entry No."));
         Valuation."Business Unit Code" := CopyStr(pBU, 1, MaxStrLen(Valuation."Business Unit Code"));
         Valuation."Posting Date" := GetJsonDate(LineObject, 'postingdate');
@@ -543,16 +712,43 @@ page 77006 "NWV IC Inv. Valuation UPI"
 
         //Chỉnh sửa theo design mới +
         Valuation."Automatic (Y/N)" := true;
-        Valuation.Insert(true);
+        if ByEntry then
+            Valuation."Get Type" := Valuation."Get Type"::"By Entry"
+        else
+            Valuation."Get Type" := Valuation."Get Type"::"By Dim.";
+
+        if ByEntry and
+           ExistingValuation.Get(Valuation."Entry No.", Valuation."Business Unit Code", Valuation."Consolidation Date")
+        then begin
+            ExistingValuation.TransferFields(Valuation);
+            ExistingValuation.Modify(true);
+            Valuation := ExistingValuation;
+        end else
+            Valuation.Insert(true);
         ApplyCustomGrossMargin(Valuation);
     end;
 
     local procedure ApplyCustomGrossMargin(var Valuation: Record "NWV IC Inv. Valuation UPI")
     var
         GrossMargin: Record "NWV Consol Gross Margin";
+        PreviousValuation: Record "NWV IC Inv. Valuation UPI";
     begin
         if Valuation."Posting Date" = 0D then
             exit;
+
+        if Valuation."Get Type" = Valuation."Get Type"::"By Entry" then begin
+            PreviousValuation.SetLoadFields("% GM");
+            PreviousValuation.SetRange("Entry No.", Valuation."Entry No.");
+            PreviousValuation.SetRange("Business Unit Code", Valuation."Business Unit Code");
+            PreviousValuation.SetFilter("Consolidation Date", '<%1', Valuation."Consolidation Date");
+            if PreviousValuation.FindLast() then begin
+                Valuation."IC Partner Code" := PreviousValuation."IC Partner Code";
+                Valuation."% GM" := PreviousValuation."% GM";
+                Valuation."UPI Amount" := Valuation."Ending Inventory Value" * (Valuation."% GM" / 100);
+                Valuation.Modify(true);
+            end;
+            exit;
+        end;
 
         GrossMargin.SetLoadFields("Custom % GM");
         GrossMargin.SetRange(Year, Date2DMY(Valuation."Posting Date", 3));
